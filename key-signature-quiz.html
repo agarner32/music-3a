@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Key Signature Flashcards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --navy: #1B2A4A;
+    --navy-deep: #101B32;
+    --cream: #F6F3EC;
+    --card: #FFFFFF;
+    --ink: #23262B;
+    --muted: #6B7280;
+    --gold: #C9A227;
+    --gold-deep: #A9821A;
+    --good: #2F7D5E;
+    --good-bg: #E7F3EC;
+    --bad: #B5483B;
+    --bad-bg: #FBEAE7;
+    --line: #E4E0D4;
+    --radius: 14px;
+  }
+  *{ box-sizing: border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background: var(--cream);
+    color: var(--ink);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    min-height: 100vh;
+  }
+  header{
+    background: linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 100%);
+    color: #F4F1E8;
+    padding: 28px 20px 26px;
+    text-align: center;
+    border-bottom: 3px solid var(--gold);
+  }
+  header h1{
+    font-family: 'Playfair Display', serif;
+    font-weight: 700;
+    font-size: clamp(24px, 4vw, 34px);
+    margin: 0 0 6px;
+    letter-spacing: 0.2px;
+  }
+  header p{
+    margin: 0;
+    color: #C7CEDE;
+    font-size: 14.5px;
+  }
+
+  main{
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 26px 16px 60px;
+  }
+
+  .panel{
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 1px 2px rgba(27,42,74,0.04);
+  }
+
+  .settings{
+    padding: 16px 18px;
+    margin-bottom: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+  .field{
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .field label{
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  select, .seg{
+    font-family: inherit;
+  }
+  select{
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 14px;
+    background: #fff;
+    color: var(--ink);
+  }
+  .seg{
+    display: inline-flex;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .seg button{
+    border: none;
+    background: #fff;
+    color: var(--ink);
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .seg button + button{ border-left: 1px solid var(--line); }
+  .seg button.active{
+    background: var(--navy);
+    color: #fff;
+  }
+  .reset-link{
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 13px;
+    text-decoration: underline;
+    cursor: pointer;
+    font-family: inherit;
+    padding: 6px 0;
+  }
+  .reset-link:hover{ color: var(--ink); }
+
+  .card{
+    padding: 30px 22px 26px;
+    text-align: center;
+  }
+
+  .prompt{
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--navy);
+    margin: 0 0 4px;
+    letter-spacing: 0.01em;
+  }
+  .prompt-sub{
+    font-size: 13px;
+    color: var(--muted);
+    margin: 0 0 18px;
+  }
+
+  .staff-wrap{
+    background: #FCFBF7;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 18px 8px 10px;
+    margin-bottom: 22px;
+    overflow-x: auto;
+  }
+  svg.staff{ display:block; margin: 0 auto; }
+
+  .answer-area{ min-height: 118px; }
+
+  .type-row{
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  input#answerInput{
+    font-family: 'Inter', sans-serif;
+    font-size: 17px;
+    padding: 11px 14px;
+    border: 1.5px solid var(--line);
+    border-radius: 9px;
+    width: 200px;
+    text-align: center;
+    color: var(--ink);
+  }
+  input#answerInput:focus{
+    outline: none;
+    border-color: var(--gold);
+    box-shadow: 0 0 0 3px rgba(201,162,39,0.18);
+  }
+  .btn{
+    font-family: 'Inter', sans-serif;
+    font-weight: 600;
+    font-size: 14.5px;
+    padding: 11px 18px;
+    border-radius: 9px;
+    border: none;
+    cursor: pointer;
+  }
+  .btn-primary{
+    background: var(--navy);
+    color: #fff;
+  }
+  .btn-primary:hover{ background: var(--navy-deep); }
+  .btn-primary:disabled{
+    background: #B9C0CF;
+    cursor: not-allowed;
+  }
+  .btn-ghost{
+    background: transparent;
+    color: var(--navy);
+    border: 1.5px solid var(--navy);
+  }
+  .btn-ghost:hover{ background: rgba(27,42,74,0.06); }
+
+  .choice-grid{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+    gap: 10px;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+  .choice-btn{
+    font-family: 'Inter', sans-serif;
+    font-size: 16px;
+    font-weight: 600;
+    padding: 13px 10px;
+    border-radius: 9px;
+    border: 1.5px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .choice-btn:hover{ border-color: var(--gold); }
+  .choice-btn.correct{
+    background: var(--good-bg);
+    border-color: var(--good);
+    color: var(--good);
+  }
+  .choice-btn.incorrect{
+    background: var(--bad-bg);
+    border-color: var(--bad);
+    color: var(--bad);
+  }
+  .choice-btn:disabled{ cursor: default; }
+
+  .feedback{
+    min-height: 26px;
+    font-size: 15px;
+    font-weight: 600;
+    margin: 14px 0 2px;
+  }
+  .feedback.good{ color: var(--good); }
+  .feedback.bad{ color: var(--bad); }
+
+  .next-row{
+    margin-top: 14px;
+  }
+
+  .stats{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 18px;
+    margin-top: 18px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .stat{
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  .stat strong{
+    color: var(--ink);
+    font-size: 15px;
+  }
+  .missed{
+    padding: 14px 18px 16px;
+    margin-top: 12px;
+    display: none;
+  }
+  .missed.show{ display: block; }
+  .missed h3{
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin: 0 0 10px;
+    font-weight: 700;
+  }
+  .chip-row{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip{
+    background: var(--bad-bg);
+    color: var(--bad);
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .test-progress{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .timer-bar{
+    width: 110px;
+    height: 6px;
+    background: var(--line);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .timer-fill{
+    height: 100%;
+    background: var(--gold);
+    border-radius: 999px;
+    transition: width 1s linear, background-color 0.3s;
+  }
+  .timer-fill.low{ background: var(--bad); }
+
+  .start-test-panel, .results-panel{
+    padding: 34px 22px;
+    text-align: center;
+  }
+  .results-summary{
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--navy);
+    font-family: 'Playfair Display', serif;
+    margin: 8px 0 4px;
+  }
+  .results-sub{
+    color: var(--muted);
+    font-size: 13.5px;
+    margin: 0 0 18px;
+  }
+  .results-actions{
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-top: 18px;
+  }
+  .test-only{ display: none; }
+
+  footer{
+    text-align: center;
+    color: var(--muted);
+    font-size: 12.5px;
+    padding: 6px 16px 30px;
+  }
+
+  @media (max-width: 420px){
+    .choice-grid{ grid-template-columns: 1fr 1fr; }
+    input#answerInput{ width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Key Signature Flashcards</h1>
+  <p>Read the signature, name the key.</p>
+</header>
+
+<main>
+
+  <div class="panel settings">
+    <div class="field">
+      <label>Session</label>
+      <div class="seg" id="sessionSeg">
+        <button type="button" data-val="practice" class="active">Practice</button>
+        <button type="button" data-val="test">Test</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="modeSelect">Ask for</label>
+      <select id="modeSelect">
+        <option value="major">Major keys only</option>
+        <option value="minor">Minor keys only</option>
+        <option value="mixed" selected>Mixed (major &amp; minor)</option>
+      </select>
+    </div>
+    <div class="field" id="answerModeField">
+      <label>Answer with</label>
+      <div class="seg" id="answerModeSeg">
+        <button type="button" data-val="type" class="active">Typing</button>
+        <button type="button" data-val="choice">Choices</button>
+      </div>
+    </div>
+    <div class="field test-only" id="cardsField">
+      <label for="cardsSelect">Cards</label>
+      <select id="cardsSelect">
+        <option value="15">15 (one pass)</option>
+        <option value="25" selected>25</option>
+        <option value="40">40</option>
+      </select>
+    </div>
+    <div class="field test-only" id="timeField">
+      <label for="timeSelect">Time per card</label>
+      <select id="timeSelect">
+        <option value="5" selected>5 seconds</option>
+        <option value="10">10 seconds</option>
+      </select>
+    </div>
+    <div class="field" id="resetField">
+      <label>&nbsp;</label>
+      <button class="reset-link" id="resetBtn">Reset score</button>
+    </div>
+  </div>
+
+  <div class="panel card" id="cardPanel">
+    <div class="test-progress test-only" id="testProgressRow">
+      <span id="progressText">Card 1 of 25</span>
+      <div class="timer-bar"><div class="timer-fill" id="timerFill"></div></div>
+      <span id="timerText">5s</span>
+    </div>
+    <p class="prompt" id="promptText">Name the major key.</p>
+    <p class="prompt-sub" id="promptSub">Type the key name, then press Enter.</p>
+
+    <div class="staff-wrap">
+      <svg class="staff" id="staffSvg" viewBox="0 0 260 132" width="260" height="132" role="img" aria-label="Staff with key signature"></svg>
+    </div>
+
+    <div class="answer-area" id="answerArea">
+      <div class="type-row" id="typeRow">
+        <input type="text" id="answerInput" placeholder="e.g. B or G#m" autocomplete="off" spellcheck="false">
+        <button class="btn btn-primary" id="submitBtn">Check</button>
+      </div>
+      <div class="choice-grid" id="choiceGrid" style="display:none;"></div>
+    </div>
+
+    <p class="feedback" id="feedback"></p>
+
+    <div class="next-row">
+      <button class="btn btn-ghost" id="nextBtn" style="display:none;">Next card →</button>
+    </div>
+  </div>
+
+  <div class="panel card start-test-panel" id="startTestPanel" style="display:none;">
+    <p class="prompt">Ready when you are.</p>
+    <p class="prompt-sub" id="startTestSummary">25 cards · 5 seconds each · multiple choice</p>
+    <button class="btn btn-primary" id="startTestBtn">Start test</button>
+  </div>
+
+  <div class="panel card results-panel" id="resultsPanel" style="display:none;">
+    <p class="prompt">Test complete</p>
+    <p class="results-summary" id="resultsScore">20 / 25</p>
+    <p class="results-sub" id="resultsSub">80% correct</p>
+    <div id="resultsMissedWrap">
+      <h3 style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:var(--muted);margin:18px 0 10px;font-weight:700;">Missed keys</h3>
+      <div class="chip-row" id="resultsChipRow" style="justify-content:center;"></div>
+    </div>
+    <div class="results-actions">
+      <button class="btn btn-primary" id="retakeBtn">Take another test</button>
+      <button class="btn btn-ghost" id="backToPracticeBtn">Back to practice</button>
+    </div>
+  </div>
+
+  <div class="panel stats" id="statsPanel">
+    <div class="stat">Score <strong id="scoreText">0 / 0</strong></div>
+    <div class="stat">Streak <strong id="streakText">0</strong></div>
+    <button class="reset-link" id="toggleMissed">Show missed keys</button>
+  </div>
+
+  <div class="panel missed" id="missedPanel">
+    <h3>Missed this session</h3>
+    <div class="chip-row" id="chipRow"></div>
+  </div>
+
+</main>
+
+<footer>Treble clef · major/relative minor key signatures</footer>
+
+<script>
+(function(){
+  "use strict";
+
+  // ---- Key signature data (treble clef, verified engraving positions) ----
+  // Staff step 0 = bottom line (E4); each diatonic step = 5px; y = 80 - step*5
+  var SHARP_ORDER = ['F','C','G','D','A','E','B'];
+  var SHARP_STEPS = [8,5,9,6,3,7,4]; // F top line, C 3rd space, G above staff, D 4th line, A 2nd space, E 4th space, B 3rd line
+  var FLAT_ORDER  = ['B','E','A','D','G','C','F'];
+  var FLAT_STEPS  = [4,7,3,6,2,5,1]; // B 3rd line, E 4th space, A 2nd space, D 4th line, G 2nd line, C 3rd space, F bottom space
+
+  var MAJOR_SHARP = ['C','G','D','A','E','B','F♯','C♯'];
+  var MAJOR_FLAT  = ['C','F','B♭','E♭','A♭','D♭','G♭','C♭'];
+  var MINOR_SHARP = ['A','E','B','F♯','C♯','G♯','D♯','A♯'];
+  var MINOR_FLAT  = ['A','D','G','C','F','B♭','E♭','A♭'];
+
+  function buildSignatures(){
+    var list = [];
+    list.push({count:0, type:'none', major:'C', minor:'A'});
+    for (var c=1; c<=7; c++){
+      list.push({count:c, type:'sharp', major:MAJOR_SHARP[c], minor:MINOR_SHARP[c]});
+    }
+    for (var c2=1; c2<=7; c2++){
+      list.push({count:c2, type:'flat', major:MAJOR_FLAT[c2], minor:MINOR_FLAT[c2]});
+    }
+    return list;
+  }
+  var SIGNATURES = buildSignatures();
+
+  // ---- SVG rendering ----
+  function yForStep(step){ return 80 - step*5; }
+
+  function renderStaff(entry){
+    var svg = document.getElementById('staffSvg');
+    var parts = [];
+    // five staff lines
+    for (var i=0;i<5;i++){
+      var y = 40 + i*10;
+      parts.push('<line x1="14" y1="'+y+'" x2="246" y2="'+y+'" stroke="#23262B" stroke-width="1.1"/>');
+    }
+    // treble clef glyph
+    parts.push('<text x="8" y="92" font-size="98" font-family="Georgia, \'Apple Symbols\', \'Segoe UI Symbol\', serif" fill="#1B2A4A">&#119070;</text>');
+
+    // accidentals
+    var order = entry.type === 'sharp' ? SHARP_ORDER : FLAT_ORDER;
+    var steps = entry.type === 'sharp' ? SHARP_STEPS : FLAT_STEPS;
+    var glyph = entry.type === 'sharp' ? '\u266F' : '\u266D';
+    var x = 56;
+    for (var n=0; n<entry.count; n++){
+      var y2 = yForStep(steps[n]) + 6;
+      parts.push('<text x="'+x+'" y="'+y2+'" font-size="21" font-family="Georgia, serif" fill="#1B2A4A">'+glyph+'</text>');
+      x += 13;
+    }
+    if (entry.count === 0){
+      parts.push('<text x="68" y="64" font-size="12.5" font-family=\'Inter, sans-serif\' fill="#6B7280" font-style="italic">no sharps or flats</text>');
+    }
+    svg.innerHTML = parts.join('');
+  }
+
+  // ---- Answer parsing ----
+  function parseKeyName(name){
+    var letter = name.charAt(0);
+    var acc = '';
+    if (name.indexOf('♯') !== -1) acc = '#';
+    else if (name.indexOf('♭') !== -1) acc = 'b';
+    return { letter: letter, acc: acc };
+  }
+
+  function normalizeInput(str){
+    var s = str.trim().toLowerCase();
+    s = s.replace(/♯/g,'#').replace(/♭/g,'b');
+    s = s.replace(/sharp/g,'#').replace(/flat/g,'b');
+    s = s.replace(/\s+/g,'');
+    var m = s.match(/^([a-g])(#|b)?(major|maj|minor|min|m)?$/);
+    if (!m) return null;
+    var quality = null;
+    if (m[3]){
+      quality = (m[3].indexOf('mi') === 0) ? 'minor' : 'major';
+    }
+    return { letter: m[1].toUpperCase(), acc: m[2] || '', quality: quality };
+  }
+
+  function isCorrectTyped(str, expectedLetter, expectedAcc, askedQuality){
+    var p = normalizeInput(str);
+    if (!p) return false;
+    if (p.letter !== expectedLetter) return false;
+    if (p.acc !== expectedAcc) return false;
+    if (p.quality && p.quality !== askedQuality) return false;
+    return true;
+  }
+
+  // ---- Quiz state ----
+  var state = {
+    entry: null,
+    askedQuality: 'major',
+    answerMode: 'type',
+    quizMode: 'mixed',
+    score: 0,
+    total: 0,
+    streak: 0,
+    missed: [],
+    answered: false,
+    session: 'practice',   // 'practice' | 'test'
+    testActive: false,     // true once a test run has started (before results)
+    testCardCount: 25,
+    testTimePerCard: 5,
+    testIndex: 0,
+    testScore: 0,
+    testMissed: [],
+    timerId: null,
+    timeLeft: 0
+  };
+
+  function pickEntry(){
+    var idx = Math.floor(Math.random() * SIGNATURES.length);
+    return SIGNATURES[idx];
+  }
+
+  function pickQuality(){
+    if (state.quizMode === 'major') return 'major';
+    if (state.quizMode === 'minor') return 'minor';
+    return Math.random() < 0.5 ? 'major' : 'minor';
+  }
+
+  function expectedKeyName(){
+    return state.askedQuality === 'major' ? state.entry.major : state.entry.minor;
+  }
+
+  function newCard(){
+    state.entry = pickEntry();
+    state.askedQuality = pickQuality();
+    state.answered = false;
+
+    var expected = expectedKeyName();
+    document.getElementById('promptText').textContent =
+      state.askedQuality === 'major' ? 'Name the major key.' : 'Name the relative minor key.';
+    document.getElementById('promptSub').textContent =
+      state.answerMode === 'type'
+        ? (state.askedQuality === 'minor' ? 'Type the key, e.g. G#m or G# minor.' : 'Type the key name, then press Enter.')
+        : 'Choose the matching key below.';
+
+    renderStaff(state.entry);
+
+    document.getElementById('feedback').textContent = '';
+    document.getElementById('feedback').className = 'feedback';
+    document.getElementById('nextBtn').style.display = 'none';
+    document.getElementById('answerInput').value = '';
+    document.getElementById('answerInput').disabled = false;
+    document.getElementById('submitBtn').disabled = false;
+
+    if (state.answerMode === 'type'){
+      document.getElementById('typeRow').style.display = 'flex';
+      document.getElementById('choiceGrid').style.display = 'none';
+      setTimeout(function(){ document.getElementById('answerInput').focus(); }, 10);
+    } else {
+      document.getElementById('typeRow').style.display = 'none';
+      renderChoices(expected);
+      document.getElementById('choiceGrid').style.display = 'grid';
+    }
+  }
+
+  function distractorPool(quality){
+    var pool = SIGNATURES.map(function(s){ return quality === 'major' ? s.major : s.minor; });
+    // de-duplicate (C appears once naturally, fine)
+    return pool;
+  }
+
+  function renderChoices(correct){
+    var grid = document.getElementById('choiceGrid');
+    grid.innerHTML = '';
+    var pool = distractorPool(state.askedQuality).filter(function(k){ return k !== correct; });
+    // shuffle pool, take 3
+    for (var i = pool.length - 1; i > 0; i--){
+      var j = Math.floor(Math.random() * (i+1));
+      var tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+    }
+    var options = pool.slice(0,3).concat([correct]);
+    for (var i2 = options.length - 1; i2 > 0; i2--){
+      var j2 = Math.floor(Math.random() * (i2+1));
+      var tmp2 = options[i2]; options[i2] = options[j2]; options[j2] = tmp2;
+    }
+    options.forEach(function(opt){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'choice-btn';
+      btn.textContent = opt + (state.askedQuality === 'minor' ? ' minor' : ' major');
+      btn.addEventListener('click', function(){ handleChoiceClick(btn, opt, correct); });
+      grid.appendChild(btn);
+    });
+  }
+
+  function handleChoiceClick(btn, chosen, correct){
+    if (state.answered) return;
+    state.answered = true;
+    if (state.testActive) stopTimer();
+    var allBtns = document.querySelectorAll('.choice-btn');
+    allBtns.forEach(function(b){ b.disabled = true; });
+    var isRight = chosen === correct;
+    if (isRight){
+      btn.classList.add('correct');
+    } else {
+      btn.classList.add('incorrect');
+      allBtns.forEach(function(b){
+        if (b.textContent.indexOf(correct) === 0) b.classList.add('correct');
+      });
+    }
+    if (state.testActive){
+      recordTestResult(isRight, correct, false);
+    } else {
+      recordResult(isRight, correct);
+    }
+  }
+
+  function handleTypeSubmit(){
+    if (state.answered) return;
+    var val = document.getElementById('answerInput').value;
+    if (!val.trim()) return;
+    state.answered = true;
+    var kp = parseKeyName(expectedKeyName());
+    var isRight = isCorrectTyped(val, kp.letter, kp.acc, state.askedQuality);
+    document.getElementById('answerInput').disabled = true;
+    document.getElementById('submitBtn').disabled = true;
+    recordResult(isRight, expectedKeyName());
+  }
+
+  function recordResult(isRight, correctName){
+    state.total++;
+    var fb = document.getElementById('feedback');
+    var qualityLabel = state.askedQuality === 'minor' ? ' minor' : ' major';
+    if (isRight){
+      state.score++;
+      state.streak++;
+      fb.textContent = 'Correct — ' + correctName + qualityLabel + '.';
+      fb.className = 'feedback good';
+    } else {
+      state.streak = 0;
+      fb.textContent = 'Not quite — it\'s ' + correctName + qualityLabel + '.';
+      fb.className = 'feedback bad';
+      var label = correctName + qualityLabel;
+      if (state.missed.indexOf(label) === -1) state.missed.push(label);
+      renderMissed();
+    }
+    updateStats();
+    document.getElementById('nextBtn').style.display = 'inline-block';
+    document.getElementById('nextBtn').focus();
+  }
+
+  function updateStats(){
+    document.getElementById('scoreText').textContent = state.score + ' / ' + state.total;
+    document.getElementById('streakText').textContent = state.streak;
+  }
+
+  function renderMissed(){
+    var row = document.getElementById('chipRow');
+    row.innerHTML = '';
+    state.missed.forEach(function(m){
+      var chip = document.createElement('span');
+      chip.className = 'chip';
+      chip.textContent = m;
+      row.appendChild(chip);
+    });
+  }
+
+  // ---- Test mode ----
+  function updateStartSummary(){
+    var cards = document.getElementById('cardsSelect').value;
+    var secs = document.getElementById('timeSelect').value;
+    document.getElementById('startTestSummary').textContent =
+      cards + ' cards · ' + secs + ' seconds each · multiple choice';
+  }
+
+  function showPanel(id){
+    ['cardPanel','startTestPanel','resultsPanel'].forEach(function(p){
+      document.getElementById(p).style.display = (p === id) ? '' : 'none';
+    });
+  }
+
+  function applySessionUI(){
+    var testOnEls = document.querySelectorAll('.test-only');
+    testOnEls.forEach(function(el){ el.style.display = (state.session === 'test') ? 'flex' : 'none'; });
+    document.getElementById('testProgressRow').style.display = (state.session === 'test') ? 'flex' : 'none';
+    document.getElementById('answerModeField').style.display = (state.session === 'test') ? 'none' : 'flex';
+    document.getElementById('resetField').style.display = (state.session === 'test') ? 'none' : 'flex';
+    document.getElementById('statsPanel').style.display = (state.session === 'test') ? 'none' : 'flex';
+    document.getElementById('missedPanel').classList.remove('show');
+    document.getElementById('toggleMissed').textContent = 'Show missed keys';
+    document.getElementById('missedPanel').style.display = (state.session === 'test') ? 'none' : '';
+
+    if (state.session === 'test'){
+      stopTimer();
+      state.testActive = false;
+      updateStartSummary();
+      showPanel('startTestPanel');
+    } else {
+      stopTimer();
+      state.testActive = false;
+      showPanel('cardPanel');
+      newCard();
+    }
+  }
+
+  function stopTimer(){
+    if (state.timerId){
+      clearInterval(state.timerId);
+      state.timerId = null;
+    }
+  }
+
+  function startTimer(){
+    stopTimer();
+    state.timeLeft = state.testTimePerCard;
+    updateTimerDisplay();
+    state.timerId = setInterval(function(){
+      state.timeLeft--;
+      updateTimerDisplay();
+      if (state.timeLeft <= 0){
+        stopTimer();
+        handleTimeout();
+      }
+    }, 1000);
+  }
+
+  function updateTimerDisplay(){
+    var pct = Math.max(0, (state.timeLeft / state.testTimePerCard) * 100);
+    var fill = document.getElementById('timerFill');
+    fill.style.width = pct + '%';
+    fill.classList.toggle('low', state.timeLeft <= Math.ceil(state.testTimePerCard/2) );
+    document.getElementById('timerText').textContent = Math.max(0, state.timeLeft) + 's';
+  }
+
+  function handleTimeout(){
+    if (state.answered) return;
+    state.answered = true;
+    var correct = expectedKeyName();
+    var allBtns = document.querySelectorAll('.choice-btn');
+    allBtns.forEach(function(b){
+      b.disabled = true;
+      if (b.textContent.indexOf(correct) === 0) b.classList.add('correct');
+    });
+    recordTestResult(false, correct, true);
+  }
+
+  function nextTestCard(){
+    document.getElementById('nextBtn').style.display = 'none';
+    state.testIndex++;
+    if (state.testIndex > state.testCardCount){
+      finishTest();
+      return;
+    }
+    state.entry = pickEntry();
+    state.askedQuality = pickQuality();
+    state.answered = false;
+
+    document.getElementById('progressText').textContent = 'Card ' + state.testIndex + ' of ' + state.testCardCount;
+    document.getElementById('promptText').textContent =
+      state.askedQuality === 'major' ? 'Name the major key.' : 'Name the relative minor key.';
+    document.getElementById('promptSub').textContent = 'Choose the matching key below.';
+
+    renderStaff(state.entry);
+
+    document.getElementById('feedback').textContent = '';
+    document.getElementById('feedback').className = 'feedback';
+    document.getElementById('typeRow').style.display = 'none';
+    document.getElementById('choiceGrid').style.display = 'grid';
+    renderChoices(expectedKeyName());
+
+    startTimer();
+  }
+
+  function recordTestResult(isRight, correctName, timedOut){
+    var fb = document.getElementById('feedback');
+    var qualityLabel = state.askedQuality === 'minor' ? ' minor' : ' major';
+    if (isRight){
+      state.testScore++;
+      fb.textContent = 'Correct — ' + correctName + qualityLabel + '.';
+      fb.className = 'feedback good';
+    } else {
+      var label = correctName + qualityLabel;
+      if (state.testMissed.indexOf(label) === -1) state.testMissed.push(label);
+      fb.textContent = (timedOut ? 'Time\'s up — it\'s ' : 'Not quite — it\'s ') + correctName + qualityLabel + '.';
+      fb.className = 'feedback bad';
+    }
+    var nb = document.getElementById('nextBtn');
+    nb.textContent = (state.testIndex >= state.testCardCount) ? 'See results →' : 'Next card →';
+    nb.style.display = 'inline-block';
+    nb.focus();
+  }
+
+  function finishTest(){
+    stopTimer();
+    state.testActive = false;
+    var pct = Math.round((state.testScore / state.testCardCount) * 100);
+    document.getElementById('resultsScore').textContent = state.testScore + ' / ' + state.testCardCount;
+    document.getElementById('resultsSub').textContent = pct + '% correct';
+    var row = document.getElementById('resultsChipRow');
+    row.innerHTML = '';
+    if (state.testMissed.length === 0){
+      var none = document.createElement('span');
+      none.className = 'stat';
+      none.textContent = 'None — clean sweep.';
+      row.appendChild(none);
+    } else {
+      state.testMissed.forEach(function(m){
+        var chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.textContent = m;
+        row.appendChild(chip);
+      });
+    }
+    showPanel('resultsPanel');
+  }
+
+  // ---- Wiring ----
+  document.getElementById('submitBtn').addEventListener('click', handleTypeSubmit);
+  document.getElementById('answerInput').addEventListener('keydown', function(e){
+    if (e.key === 'Enter') handleTypeSubmit();
+  });
+  document.getElementById('nextBtn').addEventListener('click', function(){
+    if (state.testActive){
+      nextTestCard();
+    } else {
+      newCard();
+    }
+  });
+
+  document.getElementById('modeSelect').addEventListener('change', function(e){
+    state.quizMode = e.target.value;
+    if (state.session === 'practice') newCard();
+  });
+
+  var segButtons = document.querySelectorAll('#answerModeSeg button');
+  segButtons.forEach(function(b){
+    b.addEventListener('click', function(){
+      segButtons.forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active');
+      state.answerMode = b.getAttribute('data-val');
+      newCard();
+    });
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', function(){
+    state.score = 0; state.total = 0; state.streak = 0; state.missed = [];
+    updateStats();
+    renderMissed();
+    document.getElementById('missedPanel').classList.remove('show');
+    document.getElementById('toggleMissed').textContent = 'Show missed keys';
+    newCard();
+  });
+
+  document.getElementById('toggleMissed').addEventListener('click', function(){
+    var p = document.getElementById('missedPanel');
+    p.classList.toggle('show');
+    this.textContent = p.classList.contains('show') ? 'Hide missed keys' : 'Show missed keys';
+  });
+
+  var sessionButtons = document.querySelectorAll('#sessionSeg button');
+  sessionButtons.forEach(function(b){
+    b.addEventListener('click', function(){
+      sessionButtons.forEach(function(x){ x.classList.remove('active'); });
+      b.classList.add('active');
+      state.session = b.getAttribute('data-val');
+      applySessionUI();
+    });
+  });
+
+  document.getElementById('cardsSelect').addEventListener('change', updateStartSummary);
+  document.getElementById('timeSelect').addEventListener('change', updateStartSummary);
+
+  document.getElementById('startTestBtn').addEventListener('click', function(){
+    state.testCardCount = parseInt(document.getElementById('cardsSelect').value, 10);
+    state.testTimePerCard = parseInt(document.getElementById('timeSelect').value, 10);
+    state.testIndex = 0;
+    state.testScore = 0;
+    state.testMissed = [];
+    state.testActive = true;
+    showPanel('cardPanel');
+    nextTestCard();
+  });
+
+  document.getElementById('retakeBtn').addEventListener('click', function(){
+    showPanel('startTestPanel');
+  });
+
+  document.getElementById('backToPracticeBtn').addEventListener('click', function(){
+    sessionButtons.forEach(function(x){ x.classList.remove('active'); });
+    document.querySelector('#sessionSeg button[data-val="practice"]').classList.add('active');
+    state.session = 'practice';
+    applySessionUI();
+  });
+
+  applySessionUI();
+})();
+</script>
+
+</body>
+</html>
