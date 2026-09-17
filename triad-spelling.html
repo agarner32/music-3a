@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Triad Spelling Drill</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,500&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --wood-dark: #f0eaf0;
+    --wood-panel: #ffffff;
+    --wood-panel-light: #fdfbfd;
+    --ivory: #fffdf9;
+    --ivory-edge: #e3d9e2;
+    --ebony: #4a3650;
+    --ebony-edge: #2c1f2c;
+    --brass: #c9a96e;
+    --brass-bright: #b5893f;
+    --correct: #7a9b6a;
+    --correct-bright: #5f7f52;
+    --incorrect: #c9846f;
+    --incorrect-bright: #b5654f;
+    --cream-text: #5c4459;
+    --cream-dim: #7a5f79;
+    --serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+    --sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--wood-dark);
+    color: var(--cream-text);
+    font-family: var(--sans);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 760px;
+  }
+
+  .plaque {
+    text-align: center;
+    margin-bottom: 18px;
+  }
+
+  .plaque h1 {
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 500;
+    font-size: clamp(22px, 4vw, 28px);
+    letter-spacing: 0.01em;
+    margin: 0 0 4px;
+    color: var(--cream-text);
+  }
+
+  .plaque p {
+    margin: 0;
+    color: var(--cream-dim);
+    font-size: 14px;
+  }
+
+  .panel {
+    background: var(--wood-panel);
+    border-radius: 14px;
+    padding: 28px clamp(16px, 4vw, 36px) 26px;
+    box-shadow: 0 1px 3px rgba(92,68,89,0.12);
+    border: 1px solid #e3d9e2;
+  }
+
+  .question {
+    text-align: center;
+    margin-bottom: 22px;
+  }
+
+  .question .prompt {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: clamp(20px, 4vw, 26px);
+    line-height: 1.4;
+    color: var(--cream-text);
+  }
+
+  .question .prompt .quality {
+    color: var(--brass-bright);
+    font-style: normal;
+    font-weight: 600;
+  }
+
+  .question .prompt .root {
+    color: var(--brass-bright);
+    font-style: normal;
+    font-weight: 600;
+  }
+
+  .keyboard-wrap {
+    background: #f9f5f9;
+    border-radius: 12px;
+    padding: 18px clamp(8px, 2vw, 20px);
+    margin-bottom: 20px;
+    overflow-x: auto;
+    border: 1px solid #ecdfeb;
+  }
+
+  svg.keyboard {
+    display: block;
+    margin: 0 auto;
+    width: 100%;
+    max-width: 660px;
+    height: auto;
+    user-select: none;
+  }
+
+  .key { cursor: pointer; transition: fill 0.12s ease; }
+  .key-label { pointer-events: none; font-family: var(--sans); }
+
+  .feedback {
+    min-height: 24px;
+    text-align: center;
+    font-size: 15px;
+    font-weight: 500;
+    margin-bottom: 16px;
+    letter-spacing: 0.01em;
+  }
+  .feedback.correct-msg { color: var(--correct-bright); }
+  .feedback.incorrect-msg { color: var(--incorrect-bright); }
+
+  .controls {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  button {
+    font-family: var(--sans);
+    font-size: 14.5px;
+    font-weight: 600;
+    padding: 11px 22px;
+    border-radius: 9px;
+    border: none;
+    cursor: pointer;
+    transition: transform 0.08s ease, filter 0.12s ease;
+    letter-spacing: 0.01em;
+  }
+  button:active { transform: translateY(1px); }
+  button:focus-visible {
+    outline: 2px solid var(--brass-bright);
+    outline-offset: 2px;
+  }
+
+  .btn-primary {
+    background: #5c4459;
+    color: #fdfbfd;
+  }
+  .btn-primary:hover { filter: brightness(1.12); }
+  .btn-primary:disabled {
+    background: #cabdc9;
+    color: #f5f0f4;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    background: transparent;
+    color: var(--cream-text);
+    border: 1.5px solid #d8c9d6;
+  }
+  .btn-secondary:hover { border-color: #5c4459; }
+
+  .btn-reveal {
+    background: transparent;
+    color: var(--incorrect-bright);
+    border: 1.5px solid rgba(181,101,79,0.5);
+  }
+  .btn-reveal:hover { border-color: var(--incorrect-bright); }
+
+  .btn-toggle {
+    background: transparent;
+    color: var(--brass-bright);
+    border: 1.5px solid rgba(181,137,63,0.5);
+  }
+  .btn-toggle:hover { border-color: var(--brass-bright); }
+
+  .hidden { display: none !important; }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="plaque">
+    <h1>Spell the Triad</h1>
+    <p>Click the keys to build the requested triad, then submit your answer.</p>
+  </div>
+
+  <div class="panel">
+    <div class="question">
+      <div class="prompt" id="prompt">
+        Spell a <span class="quality" id="qualityText">major</span> triad on <span class="root" id="rootText">C</span>
+      </div>
+    </div>
+
+    <div class="keyboard-wrap">
+      <svg class="keyboard" id="keyboard" viewBox="0 0 660 190" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+
+    <div class="feedback" id="feedback"></div>
+
+    <div class="controls">
+      <button class="btn-secondary" id="clearBtn">Clear</button>
+      <button class="btn-primary" id="submitBtn">Submit</button>
+      <button class="btn-reveal hidden" id="revealBtn">Reveal the answer</button>
+      <button class="btn-toggle hidden" id="toggleBtn">Show correct answer</button>
+      <button class="btn-primary hidden" id="nextBtn">Next</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ---- Music data ----------------------------------------------------
+  var ROOT_NAMES = ['C','C#/Db','D','D#/Eb','E','F','F#/Gb','G','G#/Ab','A','A#/Bb','B'];
+
+  var QUALITIES = [
+    { key: 'major',      label: 'major',       offsets: [0, 4, 7] },
+    { key: 'minor',      label: 'minor',       offsets: [0, 3, 7] },
+    { key: 'diminished', label: 'diminished',  offsets: [0, 3, 6] },
+    { key: 'augmented',  label: 'augmented',   offsets: [0, 4, 8] }
+  ];
+
+  // pattern for one octave: letter, pitch class, sharp label + pc if the
+  // white key is followed by a black key
+  var OCTAVE_PATTERN = [
+    { letter: 'C', pc: 0,  sharpLabel: ['C#','Db'], sharpPc: 1 },
+    { letter: 'D', pc: 2,  sharpLabel: ['D#','Eb'], sharpPc: 3 },
+    { letter: 'E', pc: 4,  sharpLabel: null,        sharpPc: null },
+    { letter: 'F', pc: 5,  sharpLabel: ['F#','Gb'], sharpPc: 6 },
+    { letter: 'G', pc: 7,  sharpLabel: ['G#','Ab'], sharpPc: 8 },
+    { letter: 'A', pc: 9,  sharpLabel: ['A#','Bb'], sharpPc: 10 },
+    { letter: 'B', pc: 11, sharpLabel: null,        sharpPc: null }
+  ];
+
+  var WHITE_W = 44, WHITE_H = 180, BLACK_W = 28, BLACK_H = 112;
+
+  // ---- Build key geometry ---------------------------------------------
+  var whiteKeys = [];
+  var blackKeys = [];
+  var whiteIndex = 0;
+  var idCounter = 0;
+
+  for (var oct = 0; oct < 2; oct++) {
+    for (var p = 0; p < OCTAVE_PATTERN.length; p++) {
+      var entry = OCTAVE_PATTERN[p];
+      var x = whiteIndex * WHITE_W;
+      whiteKeys.push({
+        id: 'k' + (idCounter++),
+        pc: entry.pc,
+        label: entry.letter,
+        x: x,
+        w: WHITE_W,
+        h: WHITE_H,
+        black: false
+      });
+      if (entry.sharpLabel) {
+        blackKeys.push({
+          id: 'k' + (idCounter++),
+          pc: entry.sharpPc,
+          label: entry.sharpLabel,
+          x: (whiteIndex + 1) * WHITE_W - BLACK_W / 2,
+          w: BLACK_W,
+          h: BLACK_H,
+          black: true
+        });
+      }
+      whiteIndex++;
+    }
+  }
+  // final C to close out the two octaves
+  whiteKeys.push({
+    id: 'k' + (idCounter++),
+    pc: 0,
+    label: 'C',
+    x: whiteIndex * WHITE_W,
+    w: WHITE_W,
+    h: WHITE_H,
+    black: false
+  });
+
+  var allKeys = whiteKeys.concat(blackKeys);
+  var keysById = {};
+  allKeys.forEach(function (k) { keysById[k.id] = k; });
+
+  var TOTAL_WIDTH = (whiteIndex + 1) * WHITE_W;
+
+  // ---- State ------------------------------------------------------------
+  var selected = {};       // id -> true
+  var current = null;      // { rootPc, rootName, quality, expectedPcSet (obj pc->true) }
+  var state = 'answering'; // 'answering' | 'correct' | 'revealed'
+  var revealView = 'mine'; // 'mine' | 'correct'
+
+  // ---- DOM refs ----------------------------------------------------------
+  var svg = document.getElementById('keyboard');
+  var qualityText = document.getElementById('qualityText');
+  var rootText = document.getElementById('rootText');
+  var feedback = document.getElementById('feedback');
+  var clearBtn = document.getElementById('clearBtn');
+  var submitBtn = document.getElementById('submitBtn');
+  var revealBtn = document.getElementById('revealBtn');
+  var toggleBtn = document.getElementById('toggleBtn');
+  var nextBtn = document.getElementById('nextBtn');
+
+  svg.setAttribute('viewBox', '0 0 ' + TOTAL_WIDTH + ' ' + WHITE_H);
+
+  // ---- Rendering ----------------------------------------------------------
+  function buildKeyboardDOM() {
+    svg.innerHTML = '';
+
+    whiteKeys.forEach(function (k) { svg.appendChild(makeKeyGroup(k)); });
+    blackKeys.forEach(function (k) { svg.appendChild(makeKeyGroup(k)); });
+  }
+
+  function makeKeyGroup(k) {
+    var ns = 'http://www.w3.org/2000/svg';
+    var g = document.createElementNS(ns, 'g');
+    g.setAttribute('data-id', k.id);
+
+    var rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('class', 'key');
+    rect.setAttribute('x', k.x);
+    rect.setAttribute('y', 0);
+    rect.setAttribute('width', k.w);
+    rect.setAttribute('height', k.h);
+    rect.setAttribute('rx', k.black ? 3 : 5);
+    rect.setAttribute('stroke', k.black ? '#2c1f2c' : '#c9b6c7');
+    rect.setAttribute('stroke-width', k.black ? 1 : 1);
+    g.appendChild(rect);
+
+    if (k.black) {
+      var l1 = document.createElementNS(ns, 'text');
+      l1.setAttribute('class', 'key-label');
+      l1.setAttribute('x', k.x + k.w / 2);
+      l1.setAttribute('y', k.h - 24);
+      l1.setAttribute('text-anchor', 'middle');
+      l1.setAttribute('font-size', '9.5');
+      l1.setAttribute('fill', '#f5edd8');
+      l1.textContent = k.label[0];
+      g.appendChild(l1);
+
+      var l2 = document.createElementNS(ns, 'text');
+      l2.setAttribute('class', 'key-label');
+      l2.setAttribute('x', k.x + k.w / 2);
+      l2.setAttribute('y', k.h - 11);
+      l2.setAttribute('text-anchor', 'middle');
+      l2.setAttribute('font-size', '9.5');
+      l2.setAttribute('fill', '#f5edd8');
+      l2.textContent = k.label[1];
+      g.appendChild(l2);
+    } else {
+      var t = document.createElementNS(ns, 'text');
+      t.setAttribute('class', 'key-label');
+      t.setAttribute('x', k.x + k.w / 2);
+      t.setAttribute('y', k.h - 14);
+      t.setAttribute('text-anchor', 'middle');
+      t.setAttribute('font-size', '13');
+      t.setAttribute('font-weight', '600');
+      t.setAttribute('fill', '#5c4459');
+      t.textContent = k.label;
+      g.appendChild(t);
+    }
+
+    g.addEventListener('click', function () { onKeyClick(k.id); });
+    return g;
+  }
+
+  function keyColor(k) {
+    var isSelected = !!selected[k.id];
+    var isExpected = current.expectedPcSet[k.pc] === true;
+
+    if (state === 'correct') {
+      if (isSelected) return k.black ? 'var(--correct)' : 'var(--correct-bright)';
+      return k.black ? 'var(--ebony)' : 'var(--ivory)';
+    }
+
+    if (state === 'revealed') {
+      if (revealView === 'correct') {
+        if (isExpected) return k.black ? 'var(--correct)' : 'var(--correct-bright)';
+        return k.black ? 'var(--ebony)' : 'var(--ivory)';
+      }
+      // revealView === 'mine'
+      if (isSelected && isExpected) return k.black ? 'var(--correct)' : 'var(--correct-bright)';
+      if (isSelected && !isExpected) return k.black ? 'var(--incorrect)' : 'var(--incorrect-bright)';
+      return k.black ? 'var(--ebony)' : 'var(--ivory)';
+    }
+
+    // state === 'answering'
+    if (isSelected) return k.black ? 'var(--brass)' : 'var(--brass-bright)';
+    return k.black ? 'var(--ebony)' : 'var(--ivory)';
+  }
+
+  function renderKeys() {
+    allKeys.forEach(function (k) {
+      var g = svg.querySelector('[data-id="' + k.id + '"]');
+      if (!g) return;
+      var rect = g.querySelector('rect');
+      rect.setAttribute('fill', keyColor(k));
+      rect.style.cursor = (state === 'answering') ? 'pointer' : 'default';
+    });
+  }
+
+  function onKeyClick(id) {
+    if (state !== 'answering') return;
+    if (selected[id]) delete selected[id];
+    else selected[id] = true;
+    renderKeys();
+  }
+
+  // ---- Question lifecycle -------------------------------------------------
+  function newQuestion() {
+    var rootPc = Math.floor(Math.random() * 12);
+    var quality = QUALITIES[Math.floor(Math.random() * QUALITIES.length)];
+    var expectedPcSet = {};
+    quality.offsets.forEach(function (o) { expectedPcSet[(rootPc + o) % 12] = true; });
+
+    current = {
+      rootPc: rootPc,
+      rootName: ROOT_NAMES[rootPc],
+      quality: quality,
+      expectedPcSet: expectedPcSet
+    };
+
+    selected = {};
+    state = 'answering';
+    revealView = 'mine';
+
+    qualityText.textContent = quality.label;
+    rootText.textContent = current.rootName;
+    feedback.textContent = '';
+    feedback.className = 'feedback';
+
+    submitBtn.classList.remove('hidden');
+    submitBtn.disabled = false;
+    clearBtn.classList.remove('hidden');
+    revealBtn.classList.add('hidden');
+    toggleBtn.classList.add('hidden');
+    nextBtn.classList.add('hidden');
+
+    renderKeys();
+  }
+
+  function selectedPcSet() {
+    var set = {};
+    Object.keys(selected).forEach(function (id) {
+      set[keysById[id].pc] = true;
+    });
+    return set;
+  }
+
+  function pcSetsEqual(a, b) {
+    var aKeys = Object.keys(a);
+    var bKeys = Object.keys(b);
+    if (aKeys.length !== bKeys.length) return false;
+    for (var i = 0; i < aKeys.length; i++) {
+      if (!b[aKeys[i]]) return false;
+    }
+    return true;
+  }
+
+  function onSubmit() {
+    if (state !== 'answering') return;
+    var isCorrect = pcSetsEqual(selectedPcSet(), current.expectedPcSet);
+
+    if (isCorrect) {
+      state = 'correct';
+      feedback.textContent = 'Correct!';
+      feedback.className = 'feedback correct-msg';
+      submitBtn.classList.add('hidden');
+      clearBtn.classList.add('hidden');
+      revealBtn.classList.add('hidden');
+      toggleBtn.classList.add('hidden');
+      nextBtn.classList.remove('hidden');
+    } else {
+      feedback.textContent = 'Not correct. Please try again, or reveal the answer.';
+      feedback.className = 'feedback incorrect-msg';
+      revealBtn.classList.remove('hidden');
+    }
+    renderKeys();
+  }
+
+  function onClear() {
+    if (state !== 'answering') return;
+    selected = {};
+    feedback.textContent = '';
+    feedback.className = 'feedback';
+    revealBtn.classList.add('hidden');
+    renderKeys();
+  }
+
+  function onReveal() {
+    state = 'revealed';
+    revealView = 'mine';
+    feedback.textContent = '';
+    feedback.className = 'feedback';
+    submitBtn.classList.add('hidden');
+    clearBtn.classList.add('hidden');
+    revealBtn.classList.add('hidden');
+    toggleBtn.classList.remove('hidden');
+    toggleBtn.textContent = 'Show correct answer';
+    nextBtn.classList.remove('hidden');
+    renderKeys();
+  }
+
+  function onToggleView() {
+    if (state !== 'revealed') return;
+    revealView = (revealView === 'mine') ? 'correct' : 'mine';
+    toggleBtn.textContent = (revealView === 'mine') ? 'Show correct answer' : 'Show my answer';
+    renderKeys();
+  }
+
+  // ---- Wire up --------------------------------------------------------
+  submitBtn.addEventListener('click', onSubmit);
+  clearBtn.addEventListener('click', onClear);
+  revealBtn.addEventListener('click', onReveal);
+  toggleBtn.addEventListener('click', onToggleView);
+  nextBtn.addEventListener('click', newQuestion);
+
+  buildKeyboardDOM();
+  newQuestion();
+})();
+</script>
+
+</body>
+</html>
