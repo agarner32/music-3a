@@ -244,27 +244,38 @@ async function openMic(){
   closeMic();
   const touch=navigator.maxTouchPoints>1;
   try{if(touch&&navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
-  const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  let s=null,err=null;
+  // Ask for plain, unprocessed sound first; if the browser or device refuses, take whatever it offers
+  for(const a of [{echoCancellation:false,noiseSuppression:false,autoGainControl:false},{echoCancellation:false},true]){
+    try{s=await navigator.mediaDevices.getUserMedia({audio:a});break}catch(e){err=e;if(e.name==='NotAllowedError'||e.name==='NotFoundError')break;await wait(400)}}
+  if(!s)throw err;
   // Start sound output fresh, after the microphone has changed the audio settings
   if(ctx){ctx.close().catch(()=>{});ctx=null}
   mic=s;
 }
 async function start(){
   $('result').hidden=true;paint(null);clearTimeout(micTimer);
-  const me=job={osc:[],redo:0};$('rec').textContent='Cancel';lock(true);idle('Waiting for the microphone. Choose Allow if your browser asks.');
+  const me=job={osc:[],redo:0};let step='1';$('rec').textContent='Cancel';lock(true);idle('Waiting for the microphone. Choose Allow if your browser asks.');
   try{
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)throw{name:'NoMic'};
-    await openMic();if(job!==me)return;
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw{name:window.isSecureContext?'NoMic':'NotSecure'};
+    if(!window.MediaRecorder)throw{name:'NoRecorder'};
+    step='2';await openMic();if(job!==me)return;step='3';
     const c=audio();c.resume().catch(()=>{});
     for(let i=0;i<14&&c.state!=='running';i++)await wait(50);
     if(job!==me)return;
     if(c.state!=='running'){idle('The microphone is ready. Press Start for the count-off.');$('rec').textContent='Start';
       await new Promise(f=>me.go=()=>{me.go=null;c.resume();f()});$('rec').textContent='Cancel';for(let i=0;i<20&&c.state!=='running';i++)await wait(50)}
-    if(!c._an||c._mic!==mic){c._an=c.createAnalyser();c._an.fftSize=1024;c._mic=mic;c.createMediaStreamSource(mic).connect(c._an)}
-    idle('Getting ready…');await steady(c,me);if(job!==me)return;
+    if(!c._an||c._mic!==mic){c._an=c.createAnalyser();c._an.fftSize=1024;c._mic=mic;try{c.createMediaStreamSource(mic).connect(c._an)}catch(e){console.warn('level bar',e)}} // the level bar is optional
+    step='4';idle('Getting ready…');await steady(c,me);if(job!==me)return;step='5';
     count(c,me);
   }catch(e){console.warn(e);
-    if(job===me){cleanup();closeMic();idle(e&&e.name==='NotAllowedError'?'The microphone is blocked. Allow it for this site in your browser settings, then press Record again.':e&&e.name==='NotFoundError'?'No microphone was found. Plug one in, or use “other ways to record” below.':'This page can’t reach the microphone. Open it in its own browser tab, or use “other ways to record” below.')}
+    if(job===me){cleanup();closeMic();const n=(e&&e.name)||'Error';
+      idle(({NotAllowedError:'The microphone is blocked. Allow it for this site in your browser settings, then press Record again.',
+        NotFoundError:'No microphone was found. Plug one in or choose one in your computer’s sound settings, then press Record again.',
+        NotReadableError:'The microphone is busy or not responding. Close other programs that use it, then press Record again.',
+        NotSecure:'The microphone only works when the page address starts with https://.',
+        NoRecorder:'This browser is too old to record. Update it, or use “other ways to record” below.'}[n]
+        ||'The microphone didn’t start. Press Record again. If that doesn’t help, quit your browser and reopen this page.')+` (Code ${step}-${n}${e&&e.message?': '+String(e.message).slice(0,90):''})`)}
   }
 }
 // Wait until the sound clock has run evenly, compared with the computer's own clock, for most of a second
@@ -278,7 +289,7 @@ function count(c,me){
   const p0=now(),t0=c.currentTime,end=Math.max(...r.notes.map(n=>n.b+n.d))*bt*1.18+.8;let shown=-1,buf=new Float32Array(1024);
   me.bt=bt;me.parts=[];me.sing=false;
   const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-  const mr=me.mr=new MediaRecorder(mic,type?{mimeType:type,audioBitsPerSecond:128000}:{});const parts=me.parts;
+  const mr=me.mr=recorder(type);const parts=me.parts;
   me.r0=now();mr.onstart=()=>me.r0=now();mr.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};mr.start();
   for(let i=0;i<r.meter;i++)click(c,me,z+i*bt,i===0);
   me.tick=setInterval(()=>{
@@ -294,6 +305,8 @@ function count(c,me){
       if(p-me.one>end)stop()}
   },16);
 }
+function recorder(type){for(const o of [type&&{mimeType:type,audioBitsPerSecond:128000},type&&{mimeType:type},{}])if(o)try{return new MediaRecorder(mic,o)}catch(e){console.warn(e)}
+  throw{name:'RecorderFailed'}}
 function click(c,me,t,hi){const o=c.createOscillator(),g=c.createGain();o.frequency.value=hi?3200:2500;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.5,t+.002);g.gain.exponentialRampToValueAtTime(.0001,t+.04);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.05);me.osc.push(o)}
 function lock(v){[...$('pick').children,$('bpm'),$('file')].forEach(e=>e.disabled=v)}
 function cleanup(){const j=job;job=null;clearInterval(j.tick);j.osc.forEach(o=>{try{o.stop()}catch(e){}});
@@ -304,7 +317,7 @@ async function stop(){
   clearInterval(j.tick);$('rec').disabled=true;idle('Listening back…');
   try{
     await new Promise(f=>{j.mr.onstop=f;j.mr.stop();setTimeout(f,3000)});
-    const b=await audio().decodeAudioData(await new Blob(j.parts,{type:j.mr.mimeType}).arrayBuffer());
+    const b=await audio().decodeAudioData(await new Blob(j.parts,{type:j.mr.mimeType||''}).arrayBuffer());
     cleanup();judge({x:new Float32Array(b.getChannelData(0)),sr:b.sampleRate,one:j.one-j.r0,bt:j.bt,live:true,redo:j.redo});
   }catch(e){console.warn(e);if(job===j)cleanup();idle('That recording couldn’t be read. Please try again.')}
   $('rec').disabled=false;
@@ -334,7 +347,7 @@ function judge(take){
     if(g.tips.length)body+=(g.pass?'':'<p><b>Also:</b></p>')+'<ul>'+g.tips.map(t=>`<li>${t}</li>`).join('')+'</ul>';
     body+=lanes(g,r);
   }
-  if(!$('teach').hidden&&take.live)body+=`<p style="font-size:14px;color:var(--soft)">For troubleshooting (instructor view): version 3, ${take.sr} Hz, ${take.redo} count-off restarts, ${segs.length} sounds heard, first note ${g.pairs?((segs[g.pairs[0][1]].on-take.one)/take.bt).toFixed(2)+' beats from the downbeat':'not found'}.</p>`;
+  if(!$('teach').hidden&&take.live)body+=`<p style="font-size:14px;color:var(--soft)">For troubleshooting (instructor view): version 4, ${take.sr} Hz, ${take.redo} count-off restarts, ${segs.length} sounds heard, first note ${g.pairs?((segs[g.pairs[0][1]].on-take.one)/take.bt).toFixed(2)+' beats from the downbeat':'not found'}.</p>`;
   const url=URL.createObjectURL(toWav(take.x,take.sr));if(judge.u)URL.revokeObjectURL(judge.u);judge.u=url;
   box.className='sheet '+cls;
   box.innerHTML=`<h2>${h}</h2>${body}<div class="row"><audio controls src="${url}"></audio><a class="btn alt" style="text-decoration:none" download="${r.name.replace(' ','-')}-take.wav" href="${url}">Save recording</a></div>`;
