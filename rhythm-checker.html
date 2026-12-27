@@ -91,7 +91,7 @@ function findNotes(x,sr,from){
   for(let i=0;i<n;i++){const a=Math.max(0,i*h-h),b=Math.min(y.length,i*h+2*h);db[i]=10*Math.log10((cs[b]-cs[a])/(b-a)+1e-10)}
   const i0=Math.max(0,Math.floor((from||0)/H)),part=Array.from(db.slice(i0));
   if(part.length<50)return{segs:[],ok:false,why:'short'};
-  const peak=pct(part,.92),floor=pct(part,.06);
+  const peak=pct(part,.92),floor=pct(part.filter(v=>v>-95).length>50?part.filter(v=>v>-95):part,.06);
   if(peak<-62)return{segs:[],ok:false,why:'quiet'};
   if(peak-floor<13)return{segs:[],ok:false,why:'noisy'};
   const th=Math.max(peak-19,floor+8);
@@ -114,6 +114,10 @@ function findNotes(x,sr,from){
   if(from&&raw.length&&raw[0][0]<=i0+2&&raw[0][1]-raw[0][0]<50)raw.shift(); // tail of a sound from before the entrance
   raw=raw.filter(([a,b])=>{
     if(b-a<9)return false;let m=-999;for(let i=a;i<b;i++)m=Math.max(m,db[i]);return m>peak-13});
+  // A faint blip right after a note ends is its tail, not a new note
+  const top=([a,b])=>{let m=-999;for(let i=a;i<b;i++)m=Math.max(m,db[i]);return m};
+  for(let i=1;i<raw.length;i++){const p=raw[i-1],q=raw[i],nx=raw[i+1];
+    if(q[1]-q[0]<28&&q[0]-p[1]<20&&(!nx||nx[0]-q[1]>25)&&(top(q)<top(p)-3||q[1]-q[0]<14)){p[1]=q[1];raw.splice(i,1);i--}}
   return{segs:raw.map(([a,b])=>({on:a*H,off:b*H})),ok:true};
 }
 
@@ -122,7 +126,7 @@ function align(on,B,beat){
   const N=B.length,M=on.length,SK=.9;let best=null;
   const C=Array.from({length:N},()=>new Float64Array(M).fill(1e9)),P=Array.from({length:N},()=>Array(M).fill(null));
   for(let i=0;i<N;i++)for(let j=0;j<M;j++){
-    if(i<4&&j<4)C[i][j]=(i+j)*SK;
+    if(i<4&&j<9)C[i][j]=i*SK+j*.12; // sounds before the entrance cost little
     for(let di=1;di<=4&&di<=i;di++)for(let dj=1;dj<=4&&dj<=j;dj++){
       const g=(on[j]-on[j-dj])/beat,e=B[i]-B[i-di];
       const c=C[i-di][j-dj]+(di-1+dj-1)*SK+Math.min(1.1,Math.abs(Math.log2(g/e)));
@@ -152,7 +156,7 @@ function beats(v){
 function grade(segs,rhythm,opt){
   const N=rhythm.notes,B=N.map(n=>n.b),k=opt.strict||1,meter=rhythm.meter;
   const on=segs.map(s=>s.on),res={state:N.map(()=>'ok'),issues:[],tips:[]};
-  if(segs.length<Math.max(3,N.length*.45)||segs.length>N.length*1.8)return{...res,unreadable:true,found:segs.length};
+  if(segs.length<Math.max(3,N.length*.45)||segs.length>N.length*1.8+4)return{...res,unreadable:true,found:segs.length};
   let al=null,beat=0;
   for(let f=.72;f<=1.45;f*=1.03){
     const a=align(on,B,opt.beatHint*f),c=a.cost+Math.abs(Math.log2(f))*.8;
@@ -177,7 +181,7 @@ function grade(segs,rhythm,opt){
   const add=(i,text,t)=>{res.issues.push({i,text,b:t??B[i]});res.state[i]='fix'};
   // Wrong, missing and extra notes
   N.forEach((n,i)=>{if(!hit.has(i)){res.state[i]='miss';res.issues.push({i,b:n.b,text:`${where(i)}: I didn’t hear the ${nm(i)} on ${spot(n.b,meter)}. Start every note with a clear “t.”`})}});
-  segs.forEach((s,j)=>{if(used.has(j))return;
+  segs.forEach((s,j)=>{if(used.has(j)||j<P[0][1])return;
     const pr=P.filter(p=>p[1]<j).pop()||P[0],i=pr[0];
     res.issues.push({i,b:B[i]+.01,text:`${where(i)}: I heard an extra note around ${spot(B[i],meter)}.`});if(res.state[i]==='ok')res.state[i]='fix'});
   // Held lengths, for half notes and longer and for tied notes
@@ -244,8 +248,12 @@ async function start(){
     if(!c._tap){const u=URL.createObjectURL(new Blob([TAP],{type:'text/javascript'}));await c.audioWorklet.addModule(u);c._tap=true}
     if(job!==me){me.stream.getTracks().forEach(t=>t.stop());return}
     me.src=c.createMediaStreamSource(me.stream);me.node=new AudioWorkletNode(c,'tap');me.mute=c.createGain();me.mute.gain.value=0;
-    me.node.port.onmessage=e=>{if(!me.t0)me.t0=e.data.t;me.chunks.push(e.data.d);let p=0;for(const v of e.data.d)p=Math.max(p,Math.abs(v));me.lvl=Math.max(p,(me.lvl||0)*.93);const m=$('lvl');if(m)m.style.width=Math.min(100,Math.max(0,(20*Math.log10(me.lvl+1e-5)+55)*2))+'%'};
+    me.node.port.onmessage=e=>{if(me.t0==null)me.t0=e.data.t;me.chunks.push(e.data);let p=0;for(const v of e.data.d)p=Math.max(p,Math.abs(v));me.lvl=Math.max(p,(me.lvl||0)*.93);const m=$('lvl');if(m)m.style.width=Math.min(100,Math.max(0,(20*Math.log10(me.lvl+1e-5)+55)*2))+'%'};
     me.src.connect(me.node);me.node.connect(me.mute);me.mute.connect(c.destination);
+    // Don't start the count until sound is really arriving from the microphone, steadily
+    idle('Getting the microphone ready…');
+    for(let w=0,seen=0,ok=0;w<60&&ok<5;w++){await new Promise(f=>setTimeout(f,100));if(job!==me)return;const n=me.chunks.length;ok=n-seen>=.07*c.sampleRate/128?ok+1:0;seen=n}
+    if(!me.chunks.length)throw{name:'NoSound'};
     const r=RHYTHMS[cur],bt=60/$('bpm').value,z=c.currentTime+.5;me.bt=bt;me.one=z+r.meter*bt;
     for(let i=0;i<r.meter;i++){click(c,z+i*bt,i===0);at(me,z+i*bt,()=>{$('stage').innerHTML=`<span id="count">${i+1}</span><span>Get ready…</span>`})}
     at(me,me.one-.03,()=>{$('stage').innerHTML='<span class="dot"></span><span>Sing!</span><span class="meter"><i id="lvl"></i></span>';$('rec').textContent='Done'});
@@ -264,8 +272,10 @@ function cleanup(){const j=job;job=null;j.timers.forEach(clearTimeout);(j.osc||[
 function stop(){
   const j=job,early=!j.one||ctx.currentTime<j.one+1;cleanup();
   if(early){idle();return}
-  let n=0;j.chunks.forEach(c=>n+=c.length);const x=new Float32Array(n);n=0;j.chunks.forEach(c=>{x.set(c,n);n+=c.length});
-  judge({x,sr:ctx.sampleRate,one:j.one-j.t0,bt:j.bt,live:true});
+  // Place every piece of sound by its own time stamp, so a dropout can't shift the notes after it
+  const sr=ctx.sampleRate,end=j.chunks[j.chunks.length-1],x=new Float32Array(Math.round((end.t-j.t0)*sr)+end.d.length);let got=0;
+  j.chunks.forEach(c=>{const o=Math.round((c.t-j.t0)*sr);if(o>=0&&o+c.d.length<=x.length)x.set(c.d,o);got+=c.d.length});
+  judge({x,sr,one:j.one-j.t0,bt:j.bt,live:true,lost:(x.length-got)/sr});
 }
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';paint(null);$('result').hidden=true;idle('Checking your recording…');
   try{const b=await audio().decodeAudioData(await f.arrayBuffer()),a=b.getChannelData(0),x=new Float32Array(a);if(b.numberOfChannels>1){const c=b.getChannelData(1);for(let i=0;i<x.length;i++)x[i]=(x[i]+c[i])/2}
@@ -273,8 +283,8 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.val
   catch(err){idle('That file couldn’t be read. Try an MP3, M4A or WAV recording.')}};
 
 function judge(take){
-  last=take;const r=RHYTHMS[cur];let from=0,f,segs,o;
-  if(take.live){from=take.one-take.bt*.45;f=findNotes(take.x,take.sr,from);segs=f.segs;o={beatHint:take.bt,startAt:take.one}}
+  last=take;const r=RHYTHMS[cur];let f,segs,o;
+  if(take.live){f=findNotes(take.x,take.sr,0);segs=f.segs;o={beatHint:take.bt,startAt:take.one}}
   else{f=findNotes(take.x,take.sr,0);const c=f.segs.slice(0,r.meter);segs=f.segs.slice(r.meter);o={beatHint:c.length===r.meter?(c[c.length-1].on-c[0].on)/(r.meter-1):60/r.bpm}}
   o.strict=strict();
   const box=$('result'),g=f.ok?grade(segs,r,o):{unreadable:true,why:f.why};
@@ -292,6 +302,7 @@ function judge(take){
     if(g.tips.length)body+=(g.pass?'':'<p><b>Also:</b></p>')+'<ul>'+g.tips.map(t=>`<li>${t}</li>`).join('')+'</ul>';
     body+=lanes(g,r);
   }
+  if(!$('teach').hidden&&take.live)body+=`<p style="font-size:14px;color:var(--soft)">For troubleshooting (instructor view): version 2, ${take.sr} Hz, ${take.lost.toFixed(2)} s lost, ${segs.length} sounds heard, first note ${g.pairs?((segs[g.pairs[0][1]].on-take.one)/take.bt).toFixed(2)+' beats from the downbeat':'not found'}.</p>`;
   const url=URL.createObjectURL(toWav(take.x,take.sr));if(judge.u)URL.revokeObjectURL(judge.u);judge.u=url;
   box.className='sheet '+cls;
   box.innerHTML=`<h2>${h}</h2>${body}<div class="row"><audio controls src="${url}"></audio><a class="btn alt" style="text-decoration:none" download="${r.name.replace(' ','-')}-take.wav" href="${url}">Save recording</a></div>`;
