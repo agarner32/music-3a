@@ -56,7 +56,7 @@ details{margin-top:22px;color:var(--soft)}summary{cursor:pointer;color:var(--ink
  <p>Find a quiet room and hold your phone or laptop about a foot away. If the microphone is blocked, open this page in its own tab and allow the microphone when your browser asks.</p>
  <p>You can also check a recording you already made. It should start with one measure of counting out loud (“1, 2, 3, 4”).</p>
  <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a" aria-label="Choose a recording">
- <p>Your recording is checked on your own device. It isn’t sent anywhere.</p>
+ <p>Your recording is checked on your own device. It isn’t sent anywhere. The microphone turns off two minutes after your last take, or when you leave this page.</p>
 </details>
 <div class="teach" id="teach" hidden><label class="tempo">Instructor: strictness <input type="range" id="strict" min="1" max="5" step="1" value="3"><output id="strictOut"></output></label></div>
 </main>
@@ -233,49 +233,81 @@ function idle(t){$('stage').innerHTML='<span></span>';$('stage').firstChild.text
 $('bpm').oninput=showBpm;$('strict').oninput=()=>{showStrict();if(last)judge(last)};showStrict();
 function paint(state){document.querySelectorAll('[data-n]').forEach(e=>{e.classList.remove('ok','fix','miss','tip');if(state)e.classList.add(state[e.dataset.n])})}
 
-function audio(){if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();return ctx}
-const TAP=`registerProcessor('tap',class extends AudioWorkletProcessor{process(i){if(i[0]&&i[0][0])this.port.postMessage({t:currentTime,d:i[0][0].slice()});return true}})`;
-$('rec').onclick=()=>job?stop(false):start();
+function audio(){if(!ctx||ctx.state==='closed')ctx=new(window.AudioContext||window.webkitAudioContext)();return ctx}
+const wait=ms=>new Promise(f=>setTimeout(f,ms)),now=()=>performance.now()/1000;
+let mic=null,micTimer=0;   // the microphone stays open between takes, so the audio system doesn't have to restart each time
+function closeMic(){clearTimeout(micTimer);if(!mic)return;mic.getTracks().forEach(t=>t.stop());mic=null;if(ctx){ctx.close().catch(()=>{});ctx=null}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&!job)closeMic()});
+$('rec').onclick=()=>{if(!job)return start();if(job.go){job.go();return}stop()};
+async function openMic(){
+  if(mic&&mic.getAudioTracks()[0].readyState==='live')return;
+  closeMic();
+  const touch=navigator.maxTouchPoints>1;
+  try{if(touch&&navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+  const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  // Start sound output fresh, after the microphone has changed the audio settings
+  if(ctx){ctx.close().catch(()=>{});ctx=null}
+  mic=s;
+}
 async function start(){
-  $('result').hidden=true;paint(null);
-  job={chunks:[],timers:[]};const me=job;$('rec').textContent='Cancel';lock(true);idle('Waiting for the microphone. Choose Allow if your browser asks.');
+  $('result').hidden=true;paint(null);clearTimeout(micTimer);
+  const me=job={osc:[],redo:0};$('rec').textContent='Cancel';lock(true);idle('Waiting for the microphone. Choose Allow if your browser asks.');
   try{
-    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw{name:'NoMic'};
-    const c=audio();const res=c.resume();
-    try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
-    me.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    await res;await c.resume();if(job!==me){me.stream.getTracks().forEach(t=>t.stop());return}
-    if(!c._tap){const u=URL.createObjectURL(new Blob([TAP],{type:'text/javascript'}));await c.audioWorklet.addModule(u);c._tap=true}
-    if(job!==me){me.stream.getTracks().forEach(t=>t.stop());return}
-    me.src=c.createMediaStreamSource(me.stream);me.node=new AudioWorkletNode(c,'tap');me.mute=c.createGain();me.mute.gain.value=0;
-    me.node.port.onmessage=e=>{if(me.t0==null)me.t0=e.data.t;me.chunks.push(e.data);let p=0;for(const v of e.data.d)p=Math.max(p,Math.abs(v));me.lvl=Math.max(p,(me.lvl||0)*.93);const m=$('lvl');if(m)m.style.width=Math.min(100,Math.max(0,(20*Math.log10(me.lvl+1e-5)+55)*2))+'%'};
-    me.src.connect(me.node);me.node.connect(me.mute);me.mute.connect(c.destination);
-    // Don't start the count until sound is really arriving from the microphone, steadily
-    idle('Getting the microphone ready…');
-    for(let w=0,seen=0,ok=0;w<60&&ok<5;w++){await new Promise(f=>setTimeout(f,100));if(job!==me)return;const n=me.chunks.length;ok=n-seen>=.07*c.sampleRate/128?ok+1:0;seen=n}
-    if(!me.chunks.length)throw{name:'NoSound'};
-    const r=RHYTHMS[cur],bt=60/$('bpm').value,z=c.currentTime+.5;me.bt=bt;me.one=z+r.meter*bt;
-    for(let i=0;i<r.meter;i++){click(c,z+i*bt,i===0);at(me,z+i*bt,()=>{$('stage').innerHTML=`<span id="count">${i+1}</span><span>Get ready…</span>`})}
-    at(me,me.one-.03,()=>{$('stage').innerHTML='<span class="dot"></span><span>Sing!</span><span class="meter"><i id="lvl"></i></span>';$('rec').textContent='Done'});
-    const end=Math.max(...r.notes.map(n=>n.b+n.d));
-    at(me,me.one+end*bt*1.18+.8,()=>stop(true));
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)throw{name:'NoMic'};
+    await openMic();if(job!==me)return;
+    const c=audio();c.resume().catch(()=>{});
+    for(let i=0;i<14&&c.state!=='running';i++)await wait(50);
+    if(job!==me)return;
+    if(c.state!=='running'){idle('The microphone is ready. Press Start for the count-off.');$('rec').textContent='Start';
+      await new Promise(f=>me.go=()=>{me.go=null;c.resume();f()});$('rec').textContent='Cancel';for(let i=0;i<20&&c.state!=='running';i++)await wait(50)}
+    if(!c._an||c._mic!==mic){c._an=c.createAnalyser();c._an.fftSize=1024;c._mic=mic;c.createMediaStreamSource(mic).connect(c._an)}
+    idle('Getting ready…');await steady(c,me);if(job!==me)return;
+    count(c,me);
   }catch(e){console.warn(e);
-    if(job===me){cleanup();idle(e&&e.name==='NotAllowedError'?'The microphone is blocked. Allow it for this site in your browser settings, then press Record again.':e&&e.name==='NotFoundError'?'No microphone was found. Plug one in, or use “other ways to record” below.':'This page can’t reach the microphone. Open it in its own browser tab, or use “other ways to record” below.')}
+    if(job===me){cleanup();closeMic();idle(e&&e.name==='NotAllowedError'?'The microphone is blocked. Allow it for this site in your browser settings, then press Record again.':e&&e.name==='NotFoundError'?'No microphone was found. Plug one in, or use “other ways to record” below.':'This page can’t reach the microphone. Open it in its own browser tab, or use “other ways to record” below.')}
   }
 }
-function at(j,t,f){j.timers.push(setTimeout(()=>{if(job===j)f()},Math.max(0,(t-ctx.currentTime)*1000)))}
-function click(c,t,hi){const o=c.createOscillator(),g=c.createGain();o.frequency.value=hi?3200:2500;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.5,t+.002);g.gain.exponentialRampToValueAtTime(.0001,t+.04);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.05);job.osc=(job.osc||[]).concat(o)}
+// Wait until the sound clock has run evenly, compared with the computer's own clock, for most of a second
+async function steady(c,me){
+  let p=now(),t=c.currentTime,good=0;const p0=p;
+  while(good<.9&&now()-p0<6){await wait(60);if(job!==me)return;const a=now(),b=c.currentTime,d=(a-p)-(b-t);
+    if(Math.abs(d)>.045){p=a;t=b;good=0}else good=a-p}
+}
+function count(c,me){
+  const r=RHYTHMS[cur],bt=60/$('bpm').value,z=c.currentTime+.35,one=z+r.meter*bt,lat=Math.min(.3,c.outputLatency||c.baseLatency||0);
+  const p0=now(),t0=c.currentTime,end=Math.max(...r.notes.map(n=>n.b+n.d))*bt*1.18+.8;let shown=-1,buf=new Float32Array(1024);
+  me.bt=bt;me.parts=[];me.sing=false;
+  const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const mr=me.mr=new MediaRecorder(mic,type?{mimeType:type,audioBitsPerSecond:128000}:{});const parts=me.parts;
+  me.r0=now();mr.onstart=()=>me.r0=now();mr.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};mr.start();
+  for(let i=0;i<r.meter;i++)click(c,me,z+i*bt,i===0);
+  me.tick=setInterval(()=>{
+    if(job!==me)return;const t=c.currentTime,p=now(),slip=(p-p0)-(t-t0);
+    if(!me.sing&&Math.abs(slip)>.06){ // the sound hiccuped during the count: start the count over
+      clearInterval(me.tick);me.osc.forEach(o=>{try{o.stop()}catch(e){}});me.osc=[];mr.onstart=mr.ondataavailable=null;try{mr.stop()}catch(e){}
+      if(++me.redo>4){cleanup();closeMic();idle('Your computer’s sound keeps pausing. Close other audio programs, reload this page and try again.');return}
+      idle('The sound skipped. Starting the count over…');wait(500).then(()=>job===me&&steady(c,me)).then(()=>job===me&&count(c,me));return}
+    if(!me.sing){const n=Math.floor((t-lat-z)/bt);
+      if(n>=r.meter||t>=one+lat-.02){me.sing=true;me.one=p;$('stage').innerHTML='<span class="dot"></span><span>Sing!</span><span class="meter"><i id="lvl"></i></span>';$('rec').textContent='Done'}
+      else if(n>=0&&n!==shown){shown=n;$('stage').innerHTML=`<span id="count">${n+1}</span><span>Get ready…</span>`}}
+    else{c._an.getFloatTimeDomainData(buf);let k=0;for(const v of buf)k=Math.max(k,Math.abs(v));me.lvl=Math.max(k,(me.lvl||0)*.9);const m=$('lvl');if(m)m.style.width=Math.min(100,Math.max(0,(20*Math.log10(me.lvl+1e-5)+55)*2))+'%';
+      if(p-me.one>end)stop()}
+  },16);
+}
+function click(c,me,t,hi){const o=c.createOscillator(),g=c.createGain();o.frequency.value=hi?3200:2500;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.5,t+.002);g.gain.exponentialRampToValueAtTime(.0001,t+.04);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.05);me.osc.push(o)}
 function lock(v){[...$('pick').children,$('bpm'),$('file')].forEach(e=>e.disabled=v)}
-function cleanup(){const j=job;job=null;j.timers.forEach(clearTimeout);(j.osc||[]).forEach(o=>{try{o.stop()}catch(e){}});if(j.src){j.src.disconnect();j.node.disconnect();j.node.port.onmessage=null}if(j.stream)j.stream.getTracks().forEach(t=>t.stop());
-  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-  $('rec').textContent='Record';lock(false)}
-function stop(){
-  const j=job,early=!j.one||ctx.currentTime<j.one+1;cleanup();
-  if(early){idle();return}
-  // Place every piece of sound by its own time stamp, so a dropout can't shift the notes after it
-  const sr=ctx.sampleRate,end=j.chunks[j.chunks.length-1],x=new Float32Array(Math.round((end.t-j.t0)*sr)+end.d.length);let got=0;
-  j.chunks.forEach(c=>{const o=Math.round((c.t-j.t0)*sr);if(o>=0&&o+c.d.length<=x.length)x.set(c.d,o);got+=c.d.length});
-  judge({x,sr,one:j.one-j.t0,bt:j.bt,live:true,lost:(x.length-got)/sr});
+function cleanup(){const j=job;job=null;clearInterval(j.tick);j.osc.forEach(o=>{try{o.stop()}catch(e){}});
+  if(j.mr&&j.mr.state!=='inactive'){j.mr.ondataavailable=j.mr.onstop=null;j.mr.stop()}
+  $('rec').textContent='Record';lock(false);micTimer=setTimeout(()=>{if(!job)closeMic()},120000)}
+async function stop(){
+  const j=job;if(!j.sing||now()-j.one<1){cleanup();idle();return}
+  clearInterval(j.tick);$('rec').disabled=true;idle('Listening back…');
+  try{
+    await new Promise(f=>{j.mr.onstop=f;j.mr.stop();setTimeout(f,3000)});
+    const b=await audio().decodeAudioData(await new Blob(j.parts,{type:j.mr.mimeType}).arrayBuffer());
+    cleanup();judge({x:new Float32Array(b.getChannelData(0)),sr:b.sampleRate,one:j.one-j.r0,bt:j.bt,live:true,redo:j.redo});
+  }catch(e){console.warn(e);if(job===j)cleanup();idle('That recording couldn’t be read. Please try again.')}
+  $('rec').disabled=false;
 }
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';paint(null);$('result').hidden=true;idle('Checking your recording…');
   try{const b=await audio().decodeAudioData(await f.arrayBuffer()),a=b.getChannelData(0),x=new Float32Array(a);if(b.numberOfChannels>1){const c=b.getChannelData(1);for(let i=0;i<x.length;i++)x[i]=(x[i]+c[i])/2}
@@ -302,7 +334,7 @@ function judge(take){
     if(g.tips.length)body+=(g.pass?'':'<p><b>Also:</b></p>')+'<ul>'+g.tips.map(t=>`<li>${t}</li>`).join('')+'</ul>';
     body+=lanes(g,r);
   }
-  if(!$('teach').hidden&&take.live)body+=`<p style="font-size:14px;color:var(--soft)">For troubleshooting (instructor view): version 2, ${take.sr} Hz, ${take.lost.toFixed(2)} s lost, ${segs.length} sounds heard, first note ${g.pairs?((segs[g.pairs[0][1]].on-take.one)/take.bt).toFixed(2)+' beats from the downbeat':'not found'}.</p>`;
+  if(!$('teach').hidden&&take.live)body+=`<p style="font-size:14px;color:var(--soft)">For troubleshooting (instructor view): version 3, ${take.sr} Hz, ${take.redo} count-off restarts, ${segs.length} sounds heard, first note ${g.pairs?((segs[g.pairs[0][1]].on-take.one)/take.bt).toFixed(2)+' beats from the downbeat':'not found'}.</p>`;
   const url=URL.createObjectURL(toWav(take.x,take.sr));if(judge.u)URL.revokeObjectURL(judge.u);judge.u=url;
   box.className='sheet '+cls;
   box.innerHTML=`<h2>${h}</h2>${body}<div class="row"><audio controls src="${url}"></audio><a class="btn alt" style="text-decoration:none" download="${r.name.replace(' ','-')}-take.wav" href="${url}">Save recording</a></div>`;
