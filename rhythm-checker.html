@@ -144,7 +144,7 @@ function align(on,B,beat){
   const N=B.length,M=on.length,SK=.9;let best=null;
   const C=Array.from({length:N},()=>new Float64Array(M).fill(1e9)),P=Array.from({length:N},()=>Array(M).fill(null));
   for(let i=0;i<N;i++)for(let j=0;j<M;j++){
-    if(i<4&&j<9)C[i][j]=i*SK+j*.12; // sounds before the entrance cost little
+    if(i<4&&j<14)C[i][j]=i*SK+j*.12; // sounds before the entrance cost little
     for(let di=1;di<=4&&di<=i;di++)for(let dj=1;dj<=4&&dj<=j;dj++){
       const g=(on[j]-on[j-dj])/beat,e=B[i]-B[i-di];
       const c=C[i-di][j-dj]+(di-1+dj-1)*SK+Math.min(1.1,Math.abs(Math.log2(g/e)));
@@ -328,7 +328,7 @@ function parseRhythm(text){
 
 /* ===== Page ===== */
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION=5,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN=(Q.get('exam')||'').replace(/[^0-9]/g,'');
+const VERSION=6,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN=(Q.get('exam')||'').replace(/[^0-9]/g,'');
 const EXAM=!!EXAMN||Q.get('mode')==='exam',TEACH=!!Q.get('teacher');
 const PLACE=(CLASS==='test'||!CLASS?'Test rhythms':'Music '+CLASS.toUpperCase())+(EXAMN?`, Exam ${EXAMN}`:WEEK?`, Week ${+WEEK}${EXAM?', Exam':''}`:'');
 let RHYTHMS=[],cur=0,ctx=null,job=null,takes=[],shown=null,tk=null,drawn='';
@@ -475,12 +475,12 @@ function cleanup(){const j=job;job=null;clearInterval(j.tick);j.osc.forEach(o=>{
   $('rec').textContent='Record';lock(false);micTimer=setTimeout(()=>{if(!job)closeMic()},120000)}
 async function stop(){
   const j=job;if(!j.sing||now()-j.one<.8){cleanup();idle();return}
-  clearInterval(j.tick);$('rec').disabled=true;idle('Listening back…');
+  clearInterval(j.tick);const t1=now();$('rec').disabled=true;idle('Listening back…');
   try{
     await new Promise(f=>{j.mr.onstop=f;j.mr.stop();setTimeout(f,3000)});
     const b=await audio().decodeAudioData(await new Blob(j.parts,{type:j.mr.mimeType||''}).arrayBuffer());
-    cleanup();const cut=Math.max(0,Math.round((j.one-j.r0-1.3)*b.sampleRate)); // drop the silence before the entrance
-    addTake({x:b.getChannelData(0).slice(cut),sr:b.sampleRate,one:j.one-j.r0-cut/b.sampleRate,qt:j.qt,live:true,redo:j.redo});
+    cleanup();// Check the whole recording. Place the downbeat by counting back from the end, since a recorder can start later than it says.
+    const x=new Float32Array(b.getChannelData(0));addTake({x,sr:b.sampleRate,one:x.length/b.sampleRate-(t1-j.one),qt:j.qt,live:true,redo:j.redo});
   }catch(e){console.warn(e);if(job===j)cleanup();idle('That recording couldn’t be read. Please try again.')}
   $('rec').disabled=false;
 }
@@ -496,7 +496,9 @@ function addTake(t){
   t.g=f.ok?grade(f.segs,r,{beatHint:hint,strict:EXAM?.85:1,startAt:t.live?t.one:null,wide:!t.live}):{unreadable:true,why:f.why,issues:[],tips:[]};
   t.s=t.g.unreadable?null:score(t.g,EXAM);t.heard=f.segs.length;t.bpm=t.g.bpm||0;t.when=new Date();
   const k='rhythm-tries:'+(r.file||'')+':'+PLACE;t.n=Math.max(mine().length,+(store(k)||0))+1;store(k,t.n);
-  t.mp3=toMp3(t.x,t.sr);t.x=null;takes.push(t);
+  // Only the saved copy is trimmed, to a second before the first note
+  const p0=t.g.pairs&&t.g.pairs[0],t0=p0?f.segs[p0[1]].on:t.live?t.one:0,from=Math.max(0,Math.round((t0-1)*t.sr));
+  t.mp3=toMp3(t.x.subarray(from),t.sr);t.x=null;takes.push(t);
   const m=mine();if(m.length>20){const worst=m.slice(0,-1).sort((a,b)=>(a.s?a.s.total:0)-(b.s?b.s.total:0))[0];takes.splice(takes.indexOf(worst),1)}
   $('rec').textContent='Try again';idle('Your feedback is below. Press Try again for another take.');view(t,true);
 }
