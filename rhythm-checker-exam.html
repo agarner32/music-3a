@@ -102,6 +102,9 @@ tr.more td{padding:6px 0 18px}td .flag{display:block;color:var(--fix);font-size:
  <label class="field" for="exTakes">Recordings allowed each time a student opens the exam</label>
  <select id="exTakes"><option value="1">One</option><option value="0">As many as they like until time runs out</option></select>
  <p class="hint">A take the app can’t follow never counts against them.</p>
+ <label class="field" for="exPlay">How students perform it</label>
+ <select id="exPlay"><option value="0">Sing on “ta”</option><option value="1">Play an instrument on one note</option></select>
+ <p class="hint">On an instrument, the app grades when each note starts, but not how long it rings.</p>
  <div class="drop" id="dropMake"><b>Drop your MusicXML files here</b>, or choose them:<input type="file" id="inMake" multiple accept=".musicxml,.xml,.mxl" aria-label="Choose MusicXML files"></div>
  <ul class="list" id="exList"></ul>
  <div class="row"><button class="btn" id="exGo" hidden>Make the exam</button></div>
@@ -128,7 +131,7 @@ tr.more td{padding:6px 0 18px}td .flag{display:block;color:var(--fix);font-size:
 </section>
 </main>
 <script>
-/* The listening, scoring and recording code below matches rhythm-checker.html, version 6. Exam timing is a little tighter; the note-length rule is the same. */
+/* The listening, scoring and recording code below matches rhythm-checker.html, version 7. Exam timing is a little tighter; the note-length rule is the same. */
 /* ===== Listening engine: finds the sung notes, then compares them with the written rhythm ===== */
 function median(a){const s=[...a].sort((x,y)=>x-y),n=s.length;return n?(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2):NaN}
 function pct(a,p){const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(p*s.length))]}
@@ -193,7 +196,7 @@ function align(on,B,beat){
       const c=C[i-di][j-dj]+(di-1+dj-1)*SK+Math.min(1.1,Math.abs(Math.log2(g/e)));
       if(c<C[i][j]){C[i][j]=c;P[i][j]=[i-di,j-dj]}
     }
-    const t=C[i][j]+(N-1-i+M-1-j)*SK;
+    const t=C[i][j]+(N-1-i)*SK+(M-1-j)*(i===N-1?.12:SK); // sounds after the last note cost little
     if(!best||t<best.cost)best={cost:t,i,j};
   }
   const pairs=[];let p=best&&[best.i,best.j];
@@ -206,8 +209,9 @@ function measureAt(r,b){let k=0;r.measures.forEach((m,i)=>{if(m.start<=b+.02)k=i
 function spot(r,b){
   const m=r.measures[measureAt(r,b)],k=(b-m.start+(m.lead||0))/m.P,n=Math.floor(k+.02)+1,f=k-n+1,is=v=>Math.abs(f-v)<.045;
   if(is(0))return`beat ${n}`;
+  if(!m.comp&&[1,4].some(q=>Math.abs(f-q/5)<.02))return`note ${Math.round(f*5)+1} of the five on beat ${n}`;
   if(m.comp)return is(1/3)?`the 2nd eighth of beat ${n}`:is(2/3)?`the 3rd eighth of beat ${n}`:`beat ${n} (partway through)`;
-  return is(.25)?`the “e” of ${n}`:is(.5)?`the “&” of ${n}`:is(.75)?`the “a” of ${n}`:is(1/3)?`the 2nd triplet note of beat ${n}`:is(2/3)?`the 3rd triplet note of beat ${n}`:`beat ${n} (partway through)`;
+  return is(.25)?`the “e” of ${n}`:is(.5)?`the “&” of ${n}`:is(.75)?`the “a” of ${n}`:is(1/3)?`the 2nd triplet note of beat ${n}`:is(2/3)?`the 3rd triplet note of beat ${n}`:[1,2,3,4].some(q=>Math.abs(f-q/5)<.02)?`note ${Math.round(f*5)+1} of the five on beat ${n}`:`beat ${n} (partway through)`;
 }
 function beats(r,b,v){
   const m=r.measures[measureAt(r,b)];
@@ -217,10 +221,12 @@ function beats(r,b,v){
   const[,w,t]=best;return!w?({'½':'half a beat','¼':'a quarter of a beat'}[t]||t+' of a beat'):w===1&&!t?'one beat':`${w}${t} beats`;
 }
 /* rhythm:{notes:[{b,d,tied,name}],measures:[{start,P,comp,num}]}; opt:{beatHint,strict,startAt,wide}. beatHint is seconds per quarter note. */
+// The same comments, worded for someone playing instead of singing
+const forInstrument=t=>t.replace('Start every note with a clear “t.”','Leave a little space between notes.').replace('start every note with a clear “t.”','leave a little space between notes.').replace('you sang into','you played into').replace('You sang','You played').replace('Move closer to the microphone and sing out.','Move closer to the microphone.').replace('your voice','your instrument');
 function grade(segs,rhythm,opt){
   const N=rhythm.notes,B=N.map(n=>n.b),k=opt.strict||1,R=rhythm;
   const on=segs.map(s=>s.on),res={state:N.map(()=>'ok'),issues:[],tips:[]};
-  if(segs.length<Math.max(3,N.length*.45)||segs.length>N.length*1.8+4)return{...res,unreadable:true,found:segs.length};
+  if(segs.length<Math.max(3,N.length*.45)||segs.length>N.length*3+14)return{...res,unreadable:true,found:segs.length};
   let al=null,beat=0;
   for(let f=opt.wide?.4:.72;f<=(opt.wide?2.6:1.45);f*=1.03){
     const a=align(on,B,opt.beatHint*f),c=a.cost+Math.abs(Math.log2(f))*(opt.wide?.25:.8);
@@ -247,14 +253,16 @@ function grade(segs,rhythm,opt){
   const add=(i,text,cat='rhythm')=>{res.issues.push({i,text,cat,b:B[i]});res.state[i]='fix'};
   // Wrong, missing and extra notes
   N.forEach((n,i)=>{if(!hit.has(i)){res.state[i]='miss';res.issues.push({i,cat:'rhythm',b:n.b,text:`${where(i)}: I didn’t hear the ${nm(i)} on ${spot(R,n.b)}. Start every note with a clear “t.”`})}});
-  segs.forEach((s,j)=>{if(used.has(j)||j<P[0][1])return;
+  const [li,lj]=P[P.length-1],past=li===N.length-1?segs.filter((s,j)=>j>lj&&s.on-segs[lj].on>N[li].d*beat*.8).length:0;
+  if(past)res.tips.push('You kept going past the end. Only the assigned rhythm was scored.');
+  segs.forEach((s,j)=>{if(used.has(j)||j<P[0][1]||(past&&j>lj&&s.on-segs[lj].on>N[li].d*beat*.8))return;
     const pr=P.filter(p=>p[1]<j).pop()||P[0],i=pr[0];
     res.issues.push({i,cat:'rhythm',b:B[i]+.01,text:`${where(i)}: I heard an extra note around ${spot(R,B[i])}.`});if(res.state[i]==='ok')res.state[i]='fix'});
   // Held lengths, for half notes and longer and for tied notes
   const short={};
   P.forEach(([i,j])=>{const n=N[i],g=gaps.find(o=>o.i0===i),ref=Math.min(beat,g?g.ref:beat),held=(segs[j].off-segs[j].on)/ref;
     n._h=held;
-    if((n.d>=2||(n.tied&&n.d>=.75)||(n.d>=1.5&&R.measures[measureAt(R,n.b)].comp))&&held/n.d<.63)short[i]=held;
+    if(!opt.play&&(n.d>=2||(n.tied&&n.d>=.75)||(n.d>=1.5&&R.measures[measureAt(R,n.b)].comp))&&held/n.d<.63)short[i]=held;
     const nx=N[i+1];
     if(nx&&nx.b-(n.b+n.d)>.4&&g&&!g.skip&&held>n.d+.35*Math.min(1,nx.b-n.b-n.d)/.5*.8)
       add(i,`${where(i)}: you sang into the rest after ${spot(R,n.b)}. Stop the sound so the rest is silent.`,'length');
@@ -290,20 +298,21 @@ function grade(segs,rhythm,opt){
   if(drift&&(!res.issues.length||drift[2]>.17)&&res.issues.length<3)res.issues.push({i:-1,cat:'tempo',b:9e9,text:`You ${drift[0]} starting in measure ${drift[1]}. Keep the beat steady to the end.`});
   else if(!drift)gaps.forEach(g=>{if(!g.bad&&!g.skip&&g.e>=1&&g.err>.19&&res.state[g.i1]==='ok'){res.tips.push(`${where(g.i1)}: you were slightly late on ${spot(R,B[g.i1])}.`);if(res.state[g.i1]==='ok')res.state[g.i1]='tip'}});
   res.issues.sort((a,b)=>a.b-b.b);
-  res.beat=beat;res.bpm=Math.round(60/beat/R.measures[0].P);res.pass=!res.issues.length;res.pairs=P;res.segs=segs;
+  res.beat=beat;res.bpm=Math.round(60/beat/R.measures[0].P);res.pass=!res.issues.length;res.len=R.end;res.pairs=P;res.segs=segs;
   if(opt.startAt!=null&&P[0][0]===0){const l=(on[P[0][1]]-opt.startAt)/beat;if(l>.6)res.tips.unshift('You came in late after the count-off. Breathe on beat 4 so you’re ready for beat 1.')}
   if(Math.abs(Math.log2(beat/opt.beatHint))>.2&&opt.startAt!=null)res.tips.push(`You sang at about ${res.bpm} beats per minute, which is ${beat>opt.beatHint?'slower':'faster'} than the count-off (${Math.round(60/opt.beatHint/R.measures[0].P)}).`);
+  if(opt.play){res.issues.forEach(q=>q.text=forInstrument(q.text));res.tips=res.tips.map(forInstrument)}
   return res;
 }
 
-/* 15 points: 9 rhythm, 3 note lengths and rests, 3 steady tempo */
+/* 15 points: 9 rhythm, 3 note lengths and rests, 3 steady tempo.
+   Up to about 4 or 5 measures, each mistake costs 1 point (2 on an exam). In a longer rhythm each one costs less, but never less than half a point. */
 function score(g,exam){
-  const each=exam?2:1,n=c=>g.issues.filter(q=>q.cat===c).length;
-  const parts=[['Rhythm',9,'rhythm'],['Note lengths and rests',3,'length'],['Steady tempo',3,'tempo']].map(([name,max,c])=>({name,max,got:Math.max(0,max-each*n(c))}));
+  const each=(exam?2:1)*Math.min(1,18/(g.len||16)),n=c=>g.issues.filter(q=>q.cat===c).length,half=v=>Math.round(v*2)/2;
+  const parts=[['Rhythm',9,'rhythm'],['Note lengths and rests',3,'length'],['Steady tempo',3,'tempo']].map(([name,max,c])=>({name,max,got:Math.max(0,max-(n(c)?Math.max(.5,half(each*n(c))):0))}));
   const raw=parts.reduce((a,p)=>a+p.got,0),total=exam?raw:Math.max(10,raw);
   return{parts,raw,total,floor:total>raw};
 }
-
 /* ===== Reads a rhythm from a MusicXML file ===== */
 async function unzipXml(buf){ // .mxl files are small zip archives
   const d=new DataView(buf),u=new Uint8Array(buf),T=new TextDecoder();let e=u.length-22;
@@ -347,10 +356,10 @@ function parseRhythm(text){
         const at=r3(t);t+=d;far=Math.max(far,t);
         if(v!==voice){if(!kids(e,'rest').length)multi=true;return}
         if(kids(e,'rest').length){open=null;return}
-        const ties=kids(e,'tie').map(x=>x.getAttribute('type')),dots=kids(e,'dot').length,trip=kids(e,'time-modification').length;
+        const ties=kids(e,'tie').map(x=>x.getAttribute('type')),dots=kids(e,'dot').length,tm=kids(e,'time-modification')[0],trip=tm?({3:'triplet ',5:'quintuplet ',6:'sextuplet ',7:'septuplet '}[num(tm,'actual-notes')]||'tuplet '):'';
         if(ties.includes('stop')&&open){open.d=r3(open.d+d);open.tied=true;e.setAttribute('id',`rn${notes.length-1}t${Math.random().toString(36).slice(2,6)}`)}
         else{const base=NAME[(kids(e,'type')[0]||{}).textContent]||'note';
-          open={b:at,d:r3(d),tied:false,name:(dots?'dotted ':'')+(trip?'triplet ':'')+base};notes.push(open);e.setAttribute('id',`rn${notes.length-1}`)}
+          open={b:at,d:r3(d),tied:false,name:(dots?'dotted ':'')+trip+base};notes.push(open);e.setAttribute('id',`rn${notes.length-1}`)}
         if(!ties.includes('start'))open=null;
       }});
     pos=r3(far);
@@ -371,8 +380,9 @@ function parseRhythm(text){
 
 /* ===== Page ===== */
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION='exam 1',Q=new URLSearchParams(location.search),TOOLS=!!Q.get('teacher'),SLUG=clean(Q.get('exam')),CODE=clean(Q.get('r')),EXAM=true;
+const VERSION='exam 2',Q=new URLSearchParams(location.search),TOOLS=!!Q.get('teacher'),SLUG=clean(Q.get('exam')),CODE=clean(Q.get('r')),EXAM=true;
 function clean(s){return(s||'').toLowerCase().replace(/[^a-z0-9-]/g,'')}
+const playing=()=>!!(info&&info.play);
 let RHYTHMS=[],cur=0,ctx=null,job=null,shown=null,tk=null,info=null,unsaved=false,trying=false;
 function note(t){$('note').hidden=!t;$('note').textContent=t||''}
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
@@ -388,7 +398,7 @@ function engrave(r,px){
   tk.loadData(r.xml);
   const d=new DOMParser().parseFromString(tk.renderToSVG(1),'image/svg+xml'),v=d.documentElement;
   v.querySelectorAll('style,.mNum,.systemMilestone > ellipse,.pageMilestone > ellipse,.dir,.tempo,.dynam,.label,.labelAbbr').forEach(e=>e.remove());
-  v.querySelectorAll('[id^="rn"]').forEach(e=>{e.setAttribute('data-n',e.id.match(/^rn(\d+)/)[1]);e.removeAttribute('id')});
+  v.querySelectorAll('[id^="rn"]').forEach(e=>{const m=e.id.match(/^rn(\d+)(?![a-z0-9])/i);if(!m)return;e.setAttribute('data-n',m[1]);e.removeAttribute('id')}); // Verovio's own random ids can also start with rn
   return new XMLSerializer().serializeToString(v);
 }
 function about(r){const n=r.measures.length-(r.measures[0].lead?1:0);return`${r.meter}, ${n} measure${n===1?'':'s'}`}
@@ -409,13 +419,13 @@ const LET='abcdefghjkmnpqrstuvwxyz23456789',b64=u=>{let s='';for(const x of u)s+
 function newCode(){let s='';while(s.length<10){const v=crypto.getRandomValues(new Uint8Array(1))[0];if(v<248)s+=LET[v%31]}return s}
 async function keyFor(code,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(code),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:60000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-async function sealExam(title,list,takes){
+async function sealExam(title,list,takes,play){
   const salt=crypto.getRandomValues(new Uint8Array(16)),items=[],links=[],used=new Set();
   for(const[i,r]of list.entries()){let code;do code=newCode();while(used.has(code));used.add(code);
     const iv=crypto.getRandomValues(new Uint8Array(12)),body=new TextEncoder().encode(JSON.stringify({n:i+1,file:r.file,bpm:r.bpm,xml:r.xml}));
     items.push({iv:b64(iv),data:b64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await keyFor(code,salt),body)))});links.push({n:i+1,file:r.file,code})}
   items.sort((a,b)=>a.iv<b.iv?-1:1); // so the order says nothing
-  return{text:JSON.stringify({kind:'rhythm-exam',v:1,title,slug:slug(title),takes,salt:b64(salt),items}),links};
+  return{text:JSON.stringify({kind:'rhythm-exam',v:1,title,slug:slug(title),takes,play,salt:b64(salt),items}),links};
 }
 async function openRhythm(exam,code){
   const k=await keyFor(code,un64(exam.salt));
@@ -505,7 +515,7 @@ function count(c,me){
       if(++me.redo>4){cleanup();closeMic();idle('Your computer’s sound keeps pausing. Close other audio programs, reload this page and try again.');return}
       idle('The sound skipped. Starting the count over…');wait(500).then(()=>job===me&&steady(c,me)).then(()=>job===me&&count(c,me));return}
     if(!me.sing){const k=Math.floor((t-lat-z)/bt);
-      if(t>=one+lat-.02){me.sing=true;me.one=p;$('stage').innerHTML='<span class="dot"></span><span>Sing!</span><span class="meter"><i id="lvl"></i></span>';$('rec').textContent='Done'}
+      if(t>=one+lat-.02){me.sing=true;me.one=p;$('stage').innerHTML=`<span class="dot"></span><span>${playing()?'Play!':'Sing!'}</span><span class="meter"><i id="lvl"></i></span>`;$('rec').textContent='Done'}
       else if(k>=0&&k<n&&k!==shown){shown=k;$('stage').innerHTML=`<span id="count">${k%m.beats+1}</span><span>Get ready…</span>`}}
     else{c._an.getFloatTimeDomainData(buf);let k=0;for(const v of buf)k=Math.max(k,Math.abs(v));me.lvl=Math.max(k,(me.lvl||0)*.9);const l=$('lvl');if(l)l.style.width=Math.min(100,Math.max(0,(20*Math.log10(me.lvl+1e-5)+55)*2))+'%';
       if(p-me.one>end)stop()}
@@ -539,7 +549,7 @@ $('check').onclick=async()=>{
     step='c2';await openMic();step='c3';const c=audio();c.resume().catch(()=>{});for(let i=0;i<20&&c.state!=='running';i++)await wait(50);
     if(!c._an||c._mic!==mic){c._an=c.createAnalyser();c._an.fftSize=1024;c._mic=mic;c.createMediaStreamSource(mic).connect(c._an)}
     if(!c._hum){const o=c.createOscillator(),g=c.createGain();g.gain.value=.00012;o.frequency.value=60;o.connect(g).connect(c.destination);o.start();c._hum=o}
-    $('stage').innerHTML='<span class="dot"></span><span>Sing “ta ta ta” a few times.</span><span class="meter"><i id="lvl"></i></span>';
+    $('stage').innerHTML='<span class="dot"></span><span>'+(playing()?'Play a few notes.':'Sing “ta ta ta” a few times.')+'</span><span class="meter"><i id="lvl"></i></span>';
     const buf=new Float32Array(1024),t0=now();let lv=0,top=0;
     while(now()-t0<4){await wait(30);c._an.getFloatTimeDomainData(buf);let k=0;for(const v of buf)k=Math.max(k,Math.abs(v));lv=Math.max(k,lv*.9);top=Math.max(top,k);$('lvl').style.width=Math.min(100,Math.max(0,(20*Math.log10(lv+1e-5)+55)*2))+'%'}
     msg=top<.012?'I could barely hear you. Move closer, or check which microphone your computer is using, then check again.':'Your microphone is working. Press Record when you’re ready.';
@@ -552,7 +562,7 @@ function headline(t){const n=t.g.issues.length;
   if(!t.s)return'I couldn’t follow that take';
   if(!n)return'A clean take. Nice work!';
   return n===1?'So close. One spot to fix for full credit.':`${n} spots to fix for full credit.`}
-function why(t){const g=t.g,r=t.r;return{quiet:'The recording was very quiet. Move closer to the microphone and sing out.',noisy:'I couldn’t separate your voice from the background sound. Try a quieter room, or move closer to the microphone.',short:'The recording was too short.'}[g.why]||`I heard ${t.heard} sound${t.heard===1?'':'s'}, but this rhythm has ${r.notes.length} notes. Check that you have the right rhythm selected, and start every note with a clear “t.”`}
+function why(t){const g=t.g,r=t.r,w={quiet:'The recording was very quiet. Move closer to the microphone and sing out.',noisy:'I couldn’t separate your voice from the background sound. Try a quieter room, or move closer to the microphone.',short:'The recording was too short.'}[g.why]||`I heard ${t.heard} sound${t.heard===1?'':'s'}, but this rhythm has ${r.notes.length} notes. Check that you have the right rhythm selected, and start every note with a clear “t.”`;return playing()?forInstrument(w):w}
 function cleanMeasures(t){const all=t.r.measures,bad=new Set(t.g.issues.filter(q=>q.i>=0).map(q=>measureAt(t.r,t.r.notes[q.i].b))),ok=all.filter((m,i)=>m.num&&!bad.has(i)).map(m=>m.num);
   if(!t.g.issues.length||!ok.length||ok.length===all.length)return'';return ok.length===1?`Measure ${ok[0]} is correct.`:`Measures ${ok.slice(0,-1).join(', ')} and ${ok[ok.length-1]} are correct.`}
 const COL={ok:'#17724a',fix:'#b3341f',tip:'#8a5a00',miss:'#b3341f'};
@@ -575,15 +585,15 @@ function toMp3(x,sr){
   return new Blob(o,{type:'audio/mpeg'});
 }
 
-function openStudent(r,title,takes){
-  info={title,takes};RHYTHMS=[r];cur=0;shown=null;unsaved=false;drawnW=0;$('student').hidden=false;$('title').textContent=title;document.title=title;$('where').textContent=trying?'Trying it out':'Rhythm exam';
-  $('how').textContent='Sing this rhythm on “ta,” on any one comfortable pitch. Start each note with a clear “t” and hold it for its full value. '+(takes===1?'You get one recording, so look it over and check your microphone first.':'You can record it again if you have time.');
+function openStudent(r,title,takes,play){
+  info={title,takes,play};RHYTHMS=[r];cur=0;shown=null;unsaved=false;drawnW=0;$('student').hidden=false;$('title').textContent=title;document.title=title;$('where').textContent=trying?'Trying it out':'Rhythm exam';
+  $('how').textContent=(play?'Play this rhythm on any one comfortable note. Leave a little space between notes, and don’t use a pedal. ':'Sing this rhythm on “ta,” on any one comfortable pitch. Start each note with a clear “t” and hold it for its full value. ')+(takes===1?'You get one recording, so look it over and check your microphone first.':'You can record it again if you have time.');
   $('score').setAttribute('aria-label',`Your rhythm: ${about(r)}. `+r.notes.map(n=>n.name).join(', '));
   $('bpm').value=Math.min(140,Math.max(40,r.bpm||72));showBpm();$('result').hidden=true;$('panel').hidden=true;$('rec').hidden=false;$('rec').textContent='Record';$('check').hidden=false;idle();engraver.then(()=>draw(true)).catch(()=>{});
 }
 function addTake(t){
   const r=t.r=RHYTHMS[cur],f=findNotes(t.x,t.sr,0);
-  t.g=f.ok?grade(f.segs,r,{beatHint:t.qt,strict:.85,startAt:t.one}):{unreadable:true,why:f.why,issues:[],tips:[]};
+  t.g=f.ok?grade(f.segs,r,{beatHint:t.qt,strict:.85,startAt:t.one,play:info.play}):{unreadable:true,why:f.why,issues:[],tips:[]};
   t.s=t.g.unreadable?null:score(t.g,true);t.heard=f.segs.length;t.when=new Date();
   const k='exam-take:'+(r.code||'');let n=0;try{n=+(sessionStorage.getItem(k)||0)}catch(e){}t.n=n+1;try{sessionStorage.setItem(k,t.n)}catch(e){}
   const p0=t.g.pairs&&t.g.pairs[0],t0=p0?f.segs[p0[1]].on:t.one,from=Math.max(0,Math.round((t0-1)*t.sr));
@@ -635,18 +645,18 @@ drops($('dropMake'),async files=>{const bad=[];
     try{const r=await readMusic(await f.arrayBuffer());r.file=f.name;pool=pool.filter(p=>p.file!==f.name);pool.push(r)}catch(e){bad.push(f.name+': '+e.message)}}
   pool.sort((a,b)=>natural(a.file,b.file));note(bad.join(' '));reset();listPool()});
 function reset(){made=null;$('exOut').hidden=true}
-$('exName').oninput=$('exTakes').onchange=reset;
+$('exName').oninput=$('exTakes').onchange=$('exPlay').onchange=reset;
 function listPool(){$('exList').innerHTML='';$('exGo').hidden=!pool.length;$('exGo').textContent=`Make the exam (${pool.length} rhythm${pool.length===1?'':'s'})`;
   pool.forEach((r,i)=>{const li=document.createElement('li');li.innerHTML=`<div class="top"><b>${i+1}. ${esc(r.file)}</b><span class="hint">${about(r)}, ${r.notes.length} notes</span><button class="mini">Try it</button><button class="mini">Remove</button></div>${r.warn.map(w=>`<p class="err">${esc(w)}</p>`).join('')}<div class="stave"></div>`;
     const[b1,b2]=li.querySelectorAll('button');b1.setAttribute('aria-label','Try '+r.file);b2.setAttribute('aria-label','Remove '+r.file);b1.onclick=()=>tryIt(r);b2.onclick=()=>{pool.splice(pool.indexOf(r),1);reset();listPool()};$('exList').append(li);
     engraver.then(()=>{const s=li.querySelector('.stave');if(s.isConnected)s.innerHTML=engrave(r,Math.max(300,s.clientWidth||800))}).catch(()=>{})})}
-function tryIt(r){trying=true;$('tools').hidden=true;openStudent({...r,code:'practice'},$('exName').value.trim()||'Exam',0);backBtn(true);scrollTo(0,0)}
+function tryIt(r){trying=true;$('tools').hidden=true;openStudent({...r,code:'practice'},$('exName').value.trim()||'Exam',0,$('exPlay').value==='1');backBtn(true);scrollTo(0,0)}
 function backBtn(on){let b=$('back');if(!on){if(b)b.remove();return}if(b)return;b=document.createElement('button');b.id='back';b.className='mini';b.textContent='Back to Make an exam';b.style.marginBottom='14px';
   b.onclick=()=>{if(job)return;closeMic();trying=false;unsaved=false;$('student').hidden=true;$('tools').hidden=false;$('title').textContent='Rhythm Exam Tools';$('where').textContent='Instructor';b.remove()};$('student').prepend(b)}
 const HOME=location.hostname.endsWith('github.io')?location.origin+location.pathname:'https://agarner32.github.io/music-3a/rhythm-checker-exam.html';
 const linkOf=c=>`${HOME}?exam=${slug(made.title)}&r=${c}`;
 $('exGo').onclick=async()=>{const t=$('exName').value.trim();if(!slug(t)){note('Give the exam a name first.');$('exName').focus();return}note('');$('exGo').disabled=true;
-  try{const o=await sealExam(t,pool,+$('exTakes').value);made={title:t,...o};
+  try{const o=await sealExam(t,pool,+$('exTakes').value,$('exPlay').value==='1');made={title:t,...o};
     // Read it back before handing it over
     const back=readExam(o.text);for(const l of o.links){const r=await openRhythm(back,l.code);if(!r||r.n!==l.n)throw Error('check failed')}
     $('exDone').textContent=`${t} is ready, with ${o.links.length} rhythm${o.links.length===1?'':'s'}`;$('dlExam').textContent='Save exam file';$('linkList').innerHTML='';
@@ -691,7 +701,7 @@ async function gradeOne(f){
   try{o.r=await openRhythm(exams[o.exam],o.code)}catch(e){console.warn(e)}
   if(!o.r){o.flag='The rhythm code doesn’t match this exam. Score it by ear.';return o}
   try{const a=await decode(f.buf),s=findNotes(a.x,a.sr,0),qt=tag&&tag.qt;
-    const g=s.ok?grade(s.segs,o.r,{beatHint:qt||60/(o.r.bpm||72)/o.r.measures[0].P,strict:.85,wide:!qt}):{unreadable:true};
+    const g=s.ok?grade(s.segs,o.r,{beatHint:qt||60/(o.r.bpm||72)/o.r.measures[0].P,strict:.85,wide:!qt,play:exams[o.exam].play}):{unreadable:true};
     if(g.unreadable)o.flag='The app couldn’t follow this one. Score it by ear.';else{o.g=g;o.s=score(g,true);o.est=o.score=o.s.total}}
   catch(e){console.warn(e);o.flag='This file wouldn’t open. Ask the student for another copy.'}
   return o}
@@ -729,7 +739,7 @@ $('tabMake').onclick=()=>tab(false);$('tabGrade').onclick=()=>tab(true);
     if(!e){note('This exam isn’t open right now. Go back to Canvas and try the link again. If it still doesn’t work, tell your instructor.');return}
     let r=null;try{r=await openRhythm(e,CODE)}catch(x){console.warn(x)}
     if(!r){note('This link doesn’t match the exam. Go back to Canvas and click the link there.');return}
-    note('');openStudent(r,e.title,e.takes);return}
+    note('');openStudent(r,e.title,e.takes,e.play);return}
   if(TOOLS){$('title').textContent='Rhythm Exam Tools';$('where').textContent='Instructor';$('tools').hidden=false;return}
   note('Please open this page from the link in your Canvas quiz.');
 })();

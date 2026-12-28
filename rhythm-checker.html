@@ -51,7 +51,7 @@ details{margin-top:22px;color:var(--soft)}summary{cursor:pointer;color:var(--ink
 </style></head><body><main>
 <p class="eyebrow" id="where"></p>
 <h1>Rhythm Checker</h1>
-<p class="sub">Sing the rhythm on “ta,” on any one comfortable pitch. Start each note with a clear “t” and hold it for its full value. Try as many times as you like, then submit your best take.</p>
+<p class="sub" id="intro">Sing the rhythm on “ta,” on any one comfortable pitch. Start each note with a clear “t” and hold it for its full value. Try as many times as you like, then submit your best take.</p>
 <div class="note" id="note" hidden></div>
 <div class="pick" id="pick"></div>
 <div class="sheet" id="main" hidden>
@@ -150,7 +150,7 @@ function align(on,B,beat){
       const c=C[i-di][j-dj]+(di-1+dj-1)*SK+Math.min(1.1,Math.abs(Math.log2(g/e)));
       if(c<C[i][j]){C[i][j]=c;P[i][j]=[i-di,j-dj]}
     }
-    const t=C[i][j]+(N-1-i+M-1-j)*SK;
+    const t=C[i][j]+(N-1-i)*SK+(M-1-j)*(i===N-1?.12:SK); // sounds after the last note cost little
     if(!best||t<best.cost)best={cost:t,i,j};
   }
   const pairs=[];let p=best&&[best.i,best.j];
@@ -163,8 +163,9 @@ function measureAt(r,b){let k=0;r.measures.forEach((m,i)=>{if(m.start<=b+.02)k=i
 function spot(r,b){
   const m=r.measures[measureAt(r,b)],k=(b-m.start+(m.lead||0))/m.P,n=Math.floor(k+.02)+1,f=k-n+1,is=v=>Math.abs(f-v)<.045;
   if(is(0))return`beat ${n}`;
+  if(!m.comp&&[1,4].some(q=>Math.abs(f-q/5)<.02))return`note ${Math.round(f*5)+1} of the five on beat ${n}`;
   if(m.comp)return is(1/3)?`the 2nd eighth of beat ${n}`:is(2/3)?`the 3rd eighth of beat ${n}`:`beat ${n} (partway through)`;
-  return is(.25)?`the “e” of ${n}`:is(.5)?`the “&” of ${n}`:is(.75)?`the “a” of ${n}`:is(1/3)?`the 2nd triplet note of beat ${n}`:is(2/3)?`the 3rd triplet note of beat ${n}`:`beat ${n} (partway through)`;
+  return is(.25)?`the “e” of ${n}`:is(.5)?`the “&” of ${n}`:is(.75)?`the “a” of ${n}`:is(1/3)?`the 2nd triplet note of beat ${n}`:is(2/3)?`the 3rd triplet note of beat ${n}`:[1,2,3,4].some(q=>Math.abs(f-q/5)<.02)?`note ${Math.round(f*5)+1} of the five on beat ${n}`:`beat ${n} (partway through)`;
 }
 function beats(r,b,v){
   const m=r.measures[measureAt(r,b)];
@@ -174,10 +175,12 @@ function beats(r,b,v){
   const[,w,t]=best;return!w?({'½':'half a beat','¼':'a quarter of a beat'}[t]||t+' of a beat'):w===1&&!t?'one beat':`${w}${t} beats`;
 }
 /* rhythm:{notes:[{b,d,tied,name}],measures:[{start,P,comp,num}]}; opt:{beatHint,strict,startAt,wide}. beatHint is seconds per quarter note. */
+// The same comments, worded for someone playing instead of singing
+const forInstrument=t=>t.replace('Start every note with a clear “t.”','Leave a little space between notes.').replace('start every note with a clear “t.”','leave a little space between notes.').replace('you sang into','you played into').replace('You sang','You played').replace('Move closer to the microphone and sing out.','Move closer to the microphone.').replace('your voice','your instrument');
 function grade(segs,rhythm,opt){
   const N=rhythm.notes,B=N.map(n=>n.b),k=opt.strict||1,R=rhythm;
   const on=segs.map(s=>s.on),res={state:N.map(()=>'ok'),issues:[],tips:[]};
-  if(segs.length<Math.max(3,N.length*.45)||segs.length>N.length*1.8+4)return{...res,unreadable:true,found:segs.length};
+  if(segs.length<Math.max(3,N.length*.45)||segs.length>N.length*3+14)return{...res,unreadable:true,found:segs.length};
   let al=null,beat=0;
   for(let f=opt.wide?.4:.72;f<=(opt.wide?2.6:1.45);f*=1.03){
     const a=align(on,B,opt.beatHint*f),c=a.cost+Math.abs(Math.log2(f))*(opt.wide?.25:.8);
@@ -204,14 +207,16 @@ function grade(segs,rhythm,opt){
   const add=(i,text,cat='rhythm')=>{res.issues.push({i,text,cat,b:B[i]});res.state[i]='fix'};
   // Wrong, missing and extra notes
   N.forEach((n,i)=>{if(!hit.has(i)){res.state[i]='miss';res.issues.push({i,cat:'rhythm',b:n.b,text:`${where(i)}: I didn’t hear the ${nm(i)} on ${spot(R,n.b)}. Start every note with a clear “t.”`})}});
-  segs.forEach((s,j)=>{if(used.has(j)||j<P[0][1])return;
+  const [li,lj]=P[P.length-1],past=li===N.length-1?segs.filter((s,j)=>j>lj&&s.on-segs[lj].on>N[li].d*beat*.8).length:0;
+  if(past)res.tips.push('You kept going past the end. Only the assigned rhythm was scored.');
+  segs.forEach((s,j)=>{if(used.has(j)||j<P[0][1]||(past&&j>lj&&s.on-segs[lj].on>N[li].d*beat*.8))return;
     const pr=P.filter(p=>p[1]<j).pop()||P[0],i=pr[0];
     res.issues.push({i,cat:'rhythm',b:B[i]+.01,text:`${where(i)}: I heard an extra note around ${spot(R,B[i])}.`});if(res.state[i]==='ok')res.state[i]='fix'});
   // Held lengths, for half notes and longer and for tied notes
   const short={};
   P.forEach(([i,j])=>{const n=N[i],g=gaps.find(o=>o.i0===i),ref=Math.min(beat,g?g.ref:beat),held=(segs[j].off-segs[j].on)/ref;
     n._h=held;
-    if((n.d>=2||(n.tied&&n.d>=.75)||(n.d>=1.5&&R.measures[measureAt(R,n.b)].comp))&&held/n.d<.63/Math.sqrt(k))short[i]=held;
+    if(!opt.play&&(n.d>=2||(n.tied&&n.d>=.75)||(n.d>=1.5&&R.measures[measureAt(R,n.b)].comp))&&held/n.d<.63/Math.sqrt(k))short[i]=held;
     const nx=N[i+1];
     if(nx&&nx.b-(n.b+n.d)>.4&&g&&!g.skip&&held>n.d+.35*Math.min(1,nx.b-n.b-n.d)/.5*.8)
       add(i,`${where(i)}: you sang into the rest after ${spot(R,n.b)}. Stop the sound so the rest is silent.`,'length');
@@ -247,20 +252,21 @@ function grade(segs,rhythm,opt){
   if(drift&&(!res.issues.length||drift[2]>.17)&&res.issues.length<3)res.issues.push({i:-1,cat:'tempo',b:9e9,text:`You ${drift[0]} starting in measure ${drift[1]}. Keep the beat steady to the end.`});
   else if(!drift)gaps.forEach(g=>{if(!g.bad&&!g.skip&&g.e>=1&&g.err>.19&&res.state[g.i1]==='ok'){res.tips.push(`${where(g.i1)}: you were slightly late on ${spot(R,B[g.i1])}.`);if(res.state[g.i1]==='ok')res.state[g.i1]='tip'}});
   res.issues.sort((a,b)=>a.b-b.b);
-  res.beat=beat;res.bpm=Math.round(60/beat/R.measures[0].P);res.pass=!res.issues.length;res.pairs=P;res.segs=segs;
+  res.beat=beat;res.bpm=Math.round(60/beat/R.measures[0].P);res.pass=!res.issues.length;res.len=R.end;res.pairs=P;res.segs=segs;
   if(opt.startAt!=null&&P[0][0]===0){const l=(on[P[0][1]]-opt.startAt)/beat;if(l>.6)res.tips.unshift('You came in late after the count-off. Breathe on beat 4 so you’re ready for beat 1.')}
   if(Math.abs(Math.log2(beat/opt.beatHint))>.2&&opt.startAt!=null)res.tips.push(`You sang at about ${res.bpm} beats per minute, which is ${beat>opt.beatHint?'slower':'faster'} than the count-off (${Math.round(60/opt.beatHint/R.measures[0].P)}).`);
+  if(opt.play){res.issues.forEach(q=>q.text=forInstrument(q.text));res.tips=res.tips.map(forInstrument)}
   return res;
 }
 
-/* 15 points: 9 rhythm, 3 note lengths and rests, 3 steady tempo */
+/* 15 points: 9 rhythm, 3 note lengths and rests, 3 steady tempo.
+   Up to about 4 or 5 measures, each mistake costs 1 point (2 on an exam). In a longer rhythm each one costs less, but never less than half a point. */
 function score(g,exam){
-  const each=exam?2:1,n=c=>g.issues.filter(q=>q.cat===c).length;
-  const parts=[['Rhythm',9,'rhythm'],['Note lengths and rests',3,'length'],['Steady tempo',3,'tempo']].map(([name,max,c])=>({name,max,got:Math.max(0,max-each*n(c))}));
+  const each=(exam?2:1)*Math.min(1,18/(g.len||16)),n=c=>g.issues.filter(q=>q.cat===c).length,half=v=>Math.round(v*2)/2;
+  const parts=[['Rhythm',9,'rhythm'],['Note lengths and rests',3,'length'],['Steady tempo',3,'tempo']].map(([name,max,c])=>({name,max,got:Math.max(0,max-(n(c)?Math.max(.5,half(each*n(c))):0))}));
   const raw=parts.reduce((a,p)=>a+p.got,0),total=exam?raw:Math.max(10,raw);
   return{parts,raw,total,floor:total>raw};
 }
-
 /* ===== Reads a rhythm from a MusicXML file ===== */
 async function unzipXml(buf){ // .mxl files are small zip archives
   const d=new DataView(buf),u=new Uint8Array(buf),T=new TextDecoder();let e=u.length-22;
@@ -304,10 +310,10 @@ function parseRhythm(text){
         const at=r3(t);t+=d;far=Math.max(far,t);
         if(v!==voice){if(!kids(e,'rest').length)multi=true;return}
         if(kids(e,'rest').length){open=null;return}
-        const ties=kids(e,'tie').map(x=>x.getAttribute('type')),dots=kids(e,'dot').length,trip=kids(e,'time-modification').length;
+        const ties=kids(e,'tie').map(x=>x.getAttribute('type')),dots=kids(e,'dot').length,tm=kids(e,'time-modification')[0],trip=tm?({3:'triplet ',5:'quintuplet ',6:'sextuplet ',7:'septuplet '}[num(tm,'actual-notes')]||'tuplet '):'';
         if(ties.includes('stop')&&open){open.d=r3(open.d+d);open.tied=true;e.setAttribute('id',`rn${notes.length-1}t${Math.random().toString(36).slice(2,6)}`)}
         else{const base=NAME[(kids(e,'type')[0]||{}).textContent]||'note';
-          open={b:at,d:r3(d),tied:false,name:(dots?'dotted ':'')+(trip?'triplet ':'')+base};notes.push(open);e.setAttribute('id',`rn${notes.length-1}`)}
+          open={b:at,d:r3(d),tied:false,name:(dots?'dotted ':'')+trip+base};notes.push(open);e.setAttribute('id',`rn${notes.length-1}`)}
         if(!ties.includes('start'))open=null;
       }});
     pos=r3(far);
@@ -328,11 +334,12 @@ function parseRhythm(text){
 
 /* ===== Page ===== */
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION=6,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN=(Q.get('exam')||'').replace(/[^0-9]/g,'');
+const VERSION=7,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN=(Q.get('exam')||'').replace(/[^0-9]/g,'');
 const EXAM=!!EXAMN||Q.get('mode')==='exam',TEACH=!!Q.get('teacher');
 const PLACE=(CLASS==='test'||!CLASS?'Test rhythms':'Music '+CLASS.toUpperCase())+(EXAMN?`, Exam ${EXAMN}`:WEEK?`, Week ${+WEEK}${EXAM?', Exam':''}`:'');
+const PLAY=Q.get('play')==='1',playing=()=>PLAY;
 let RHYTHMS=[],cur=0,ctx=null,job=null,takes=[],shown=null,tk=null,drawn='';
-$('teach').hidden=!TEACH;$('where').textContent=PLACE;
+$('teach').hidden=!TEACH;$('where').textContent=PLACE+(PLAY?', on an instrument':'');if(PLAY)$('intro').textContent='Play the rhythm on any one comfortable note. Leave a little space between notes, and don’t use a pedal. Try as many times as you like, then submit your best take.';
 function note(t){$('note').hidden=!t;$('note').textContent=t||''}
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
 
@@ -346,7 +353,7 @@ function engrave(r,px){
   tk.loadData(r.xml);
   const d=new DOMParser().parseFromString(tk.renderToSVG(1),'image/svg+xml'),v=d.documentElement;
   v.querySelectorAll('style,.mNum,.systemMilestone > ellipse,.pageMilestone > ellipse,.dir,.tempo,.dynam,.label,.labelAbbr').forEach(e=>e.remove());
-  v.querySelectorAll('[id^="rn"]').forEach(e=>{e.setAttribute('data-n',e.id.match(/^rn(\d+)/)[1]);e.removeAttribute('id')});
+  v.querySelectorAll('[id^="rn"]').forEach(e=>{const m=e.id.match(/^rn(\d+)(?![a-z0-9])/i);if(!m)return;e.setAttribute('data-n',m[1]);e.removeAttribute('id')}); // Verovio's own random ids can also start with rn
   return new XMLSerializer().serializeToString(v);
 }
 function draw(){const r=RHYTHMS[cur],w=$('score').clientWidth;if(!tk||!r||!w)return;const key=cur+':'+w+':'+r.file;if(key!==drawn){$('score').innerHTML=engrave(r,w);drawn=key}paint(shown&&shown.g.state&&!shown.g.unreadable?shown.g.state:null)}
@@ -460,7 +467,7 @@ function count(c,me){
       if(++me.redo>4){cleanup();closeMic();idle('Your computer’s sound keeps pausing. Close other audio programs, reload this page and try again.');return}
       idle('The sound skipped. Starting the count over…');wait(500).then(()=>job===me&&steady(c,me)).then(()=>job===me&&count(c,me));return}
     if(!me.sing){const k=Math.floor((t-lat-z)/bt);
-      if(t>=one+lat-.02){me.sing=true;me.one=p;$('stage').innerHTML='<span class="dot"></span><span>Sing!</span><span class="meter"><i id="lvl"></i></span>';$('rec').textContent='Done'}
+      if(t>=one+lat-.02){me.sing=true;me.one=p;$('stage').innerHTML=`<span class="dot"></span><span>${playing()?'Play!':'Sing!'}</span><span class="meter"><i id="lvl"></i></span>`;$('rec').textContent='Done'}
       else if(k>=0&&k<n&&k!==shown){shown=k;$('stage').innerHTML=`<span id="count">${k%m.beats+1}</span><span>Get ready…</span>`}}
     else{c._an.getFloatTimeDomainData(buf);let k=0;for(const v of buf)k=Math.max(k,Math.abs(v));me.lvl=Math.max(k,(me.lvl||0)*.9);const l=$('lvl');if(l)l.style.width=Math.min(100,Math.max(0,(20*Math.log10(me.lvl+1e-5)+55)*2))+'%';
       if(p-me.one>end)stop()}
@@ -493,7 +500,7 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f||!RHYTHMS.length)re
 const mine=()=>takes.filter(t=>t.r===RHYTHMS[cur]);
 function addTake(t){
   const r=t.r=RHYTHMS[cur],f=findNotes(t.x,t.sr,0),hint=t.live?t.qt:60/$('bpm').value/r.measures[0].P;
-  t.g=f.ok?grade(f.segs,r,{beatHint:hint,strict:EXAM?.85:1,startAt:t.live?t.one:null,wide:!t.live}):{unreadable:true,why:f.why,issues:[],tips:[]};
+  t.g=f.ok?grade(f.segs,r,{beatHint:hint,strict:EXAM?.85:1,play:PLAY,startAt:t.live?t.one:null,wide:!t.live}):{unreadable:true,why:f.why,issues:[],tips:[]};
   t.s=t.g.unreadable?null:score(t.g,EXAM);t.heard=f.segs.length;t.bpm=t.g.bpm||0;t.when=new Date();
   const k='rhythm-tries:'+(r.file||'')+':'+PLACE;t.n=Math.max(mine().length,+(store(k)||0))+1;store(k,t.n);
   // Only the saved copy is trimmed, to a second before the first note
@@ -508,7 +515,7 @@ function headline(t){const n=t.g.issues.length;
   if(!t.s)return'I couldn’t follow that take';
   if(!n)return'A clean take. Nice work!';
   return n===1?'So close. One spot to fix for full credit.':`${n} spots to fix for full credit.`}
-function why(t){const g=t.g,r=t.r;return{quiet:'The recording was very quiet. Move closer to the microphone and sing out.',noisy:'I couldn’t separate your voice from the background sound. Try a quieter room, or move closer to the microphone.',short:'The recording was too short.'}[g.why]||`I heard ${t.heard} sound${t.heard===1?'':'s'}, but this rhythm has ${r.notes.length} notes. Check that you have the right rhythm selected, and start every note with a clear “t.”`}
+function why(t){const g=t.g,r=t.r,w={quiet:'The recording was very quiet. Move closer to the microphone and sing out.',noisy:'I couldn’t separate your voice from the background sound. Try a quieter room, or move closer to the microphone.',short:'The recording was too short.'}[g.why]||`I heard ${t.heard} sound${t.heard===1?'':'s'}, but this rhythm has ${r.notes.length} notes. Check that you have the right rhythm selected, and start every note with a clear “t.”`;return playing()?forInstrument(w):w}
 function cleanMeasures(t){const all=t.r.measures,bad=new Set(t.g.issues.filter(q=>q.i>=0).map(q=>measureAt(t.r,t.r.notes[q.i].b))),ok=all.filter((m,i)=>m.num&&!bad.has(i)).map(m=>m.num);
   if(!t.g.issues.length||!ok.length||ok.length===all.length)return'';return ok.length===1?`Measure ${ok[0]} is correct.`:`Measures ${ok.slice(0,-1).join(', ')} and ${ok[ok.length-1]} are correct.`}
 function view(t,fresh){
@@ -565,7 +572,7 @@ async function report(t,name){
   const H=top+(sheet?sheet.h+6:0)+laneH+18+lines.length*31+26;
   K.width=W;K.height=H;k.fillStyle='#fff';k.fillRect(0,0,W,H);k.textBaseline='alphabetic';
   k.fillStyle='#17242e';font(34,700);k.fillText(name,M,56,620);
-  k.fillStyle='#526472';font(22);k.fillText(`${PLACE}, ${t.r.name}${t.g.bpm?`, sung at ${t.g.bpm} beats per minute`:''}`,M,90,640);
+  k.fillStyle='#526472';font(22);k.fillText(`${PLACE}, ${t.r.name}${t.g.bpm?`, ${PLAY?'played':'sung'} at ${t.g.bpm} beats per minute`:''}`,M,90,640);
   k.fillText(`${t.when.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}, ${t.when.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})}. Try ${t.n}.${EXAM?' Exam grading.':''}`,M,120,500);
   k.textAlign='right';k.fillStyle=t.s&&t.s.total===15?'#17724a':'#17242e';font(60,700);k.fillText(t.s?`${t.s.total} / 15`:'Not scored',W-M,72);
   if(t.s){k.fillStyle='#526472';font(20);k.fillText(t.s.parts.map(p=>`${['Rhythm','Lengths','Tempo'][t.s.parts.indexOf(p)]} ${p.got}/${p.max}`).join('    ')+(t.s.floor?'    (10 minimum)':''),W-M,120)}
