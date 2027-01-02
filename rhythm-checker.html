@@ -48,7 +48,7 @@ details{margin-top:22px;color:var(--soft)}summary{cursor:pointer;color:var(--ink
 #panel input[type=text]{font:inherit;padding:9px 12px;border:2px solid var(--line);border-radius:8px;width:min(340px,100%);color:var(--ink);background:#fff;display:block;margin-top:4px}
 #panel img{display:block;max-width:min(560px,100%);border:1px solid var(--line);border-radius:6px;margin:10px 0 0}
 .note{padding:14px 16px;background:#fff6df;border-radius:10px;margin:0 0 14px}.err{color:var(--fix);font-weight:600}
-</style></head><body><main>
+.ver{margin:30px 0 0;font-size:14px;color:var(--soft)}</style></head><body><main>
 <p class="eyebrow" id="where"></p>
 <h1>Rhythm Checker</h1>
 <p class="sub" id="intro">Sing the rhythm on “ta,” on any one comfortable pitch. Start each note with a clear “t” and hold it for its full value. Try as many times as you like, then submit your best take.</p>
@@ -84,6 +84,7 @@ details{margin-top:22px;color:var(--soft)}summary{cursor:pointer;color:var(--ink
  <p><label>Preview a MusicXML file before you upload it to GitHub: <input type="file" id="xmlFile" accept=".musicxml,.xml,.mxl" multiple></label></p>
  <p id="diag" style="font-size:14px;color:var(--soft)"></p>
 </div>
+<p class="ver" id="ver"></p>
 </main>
 <script>
 /* ===== Listening engine: finds the sung notes, then compares them with the written rhythm ===== */
@@ -346,7 +347,7 @@ function parseRhythm(text){
 
 /* ===== Page ===== */
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION=8,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN=(Q.get('exam')||'').replace(/[^0-9]/g,'');
+const VERSION=9,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN=(Q.get('exam')||'').replace(/[^0-9]/g,'');
 const EXAM=!!EXAMN||Q.get('mode')==='exam',TEACH=!!Q.get('teacher');
 const PLACE=(CLASS==='test'||!CLASS?'Test rhythms':'Music '+CLASS.toUpperCase())+(EXAMN?`, Exam ${EXAMN}`:WEEK?`, Week ${+WEEK}${EXAM?', Exam':''}`:'');
 const PLAY=Q.get('play')==='1',playing=()=>PLAY;
@@ -581,7 +582,7 @@ async function report(t,name){
   else if(!t.g.issues.length)say('A clean take.','#17724a');
   else{const c=t.g.issues;c.slice(0,7).forEach(q=>say(q.text,'#17242e'));if(c.length>7)say(`…and ${c.length-7} more.`,'#526472')}
   const laneH=lane?Math.round((W-2*M)/9):0,top=150;
-  const H=top+(sheet?sheet.h+6:0)+laneH+18+lines.length*31+26;
+  const H=top+(sheet?sheet.h+6:0)+laneH+18+lines.length*31+50;
   K.width=W;K.height=H;k.fillStyle='#fff';k.fillRect(0,0,W,H);k.textBaseline='alphabetic';
   k.fillStyle='#17242e';font(34,700);k.fillText(name,M,56,620);
   k.fillStyle='#526472';font(22);k.fillText(`${PLACE}, ${t.r.name}${t.g.bpm?`, ${PLAY?'played':'sung'} at ${t.g.bpm} beats per minute`:''}`,M,90,640);
@@ -592,6 +593,7 @@ async function report(t,name){
   let y=top;if(sheet){k.drawImage(sheet.i,M,y,sheet.w,sheet.h);y+=sheet.h+6}
   if(lane){k.drawImage(lane,M,y,W-2*M,laneH);y+=laneH}y+=18;
   lines.forEach(([l,c,first])=>{y+=31;font(23);k.fillStyle=c;if(first&&t.s&&t.g.issues.length){k.beginPath();k.arc(M+6,y-8,4,0,7);k.fill()}k.fillText(l,M+24,y-1)});
+  k.textAlign='right';k.fillStyle='#526472';font(16);k.fillText('Rhythm Checker, version '+VERSION,W-M,H-16);
   return new Promise((ok,no)=>K.toBlob(b=>b?ok(b):no(Error('picture')),'image/png'));
 }
 const slug=s=>s.normalize('NFD').replace(/[^\w -]/g,'').trim().replace(/\s+/g,'-');
@@ -603,6 +605,7 @@ let pv=0;async function preview(){const t=shown,n=$('who').value.trim(),id=++pv;
 let ty;$('who').oninput=()=>{clearTimeout(ty);ty=setTimeout(preview,500)};
 $('dlPic').onclick=async()=>{if(!named())return;const b=await preview();if(b)download(b,fileName(shown,'-report.png'));else $('whoErr').textContent='The picture couldn’t be made. Take a screenshot of your results instead.'};
 $('dlRec').onclick=()=>{if(named())download(shown.mp3,fileName(shown,'-recording.mp3'))};
+$('ver').textContent='Rhythm Checker, version '+VERSION;
 load();
 </script>
 <script>/* lamejs MP3 encoder, LGPL-3.0, github.com/zhuker/lamejs */
