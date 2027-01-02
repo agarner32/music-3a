@@ -114,16 +114,20 @@ function skips(x,sr){const B=Math.round(sr*.02),lv=[];for(let a=0;a+B<x.length;a
 function dehum(x,sr,pre){const N=16384,B=[];for(const w of pre?[pre,x]:[x])for(let a=0;a+N<=w.length;a+=N>>1){let s=0;for(let i=a;i<a+N;i++)s+=w[i]*w[i];B.push([s,a,w])}
  if(B.length<3)return x;const all=B.map(b=>b[0]).sort((p,q)=>p-q),top=all[Math.floor(all.length*.9)];let live=B.filter(b=>b[0]/N>1e-9).sort((p,q)=>p[0]-q[0]).slice(0,Math.max(2,Math.floor(B.length*.2)));
  if(!live.length||live[0][0]>top*.1)return x;live=live.filter(b=>b[0]<live[0][0]*16); // only real pauses count, never singing
- const P=new Float64Array(N/2);for(const[,a,w]of live){const re=new Float64Array(N),im=new Float64Array(N);for(let i=0;i<N;i++)re[i]=w[a+i]*(.5-.5*Math.cos(2*Math.PI*i/N));fft(re,im);for(let k=0;k<N/2;k++)P[k]+=re[k]*re[k]+im[k]*im[k]}
+ const P=new Float64Array(N/2),each=[];for(const[,a,w]of live){const Q=new Float64Array(N/2);each.push(Q);const re=new Float64Array(N),im=new Float64Array(N);for(let i=0;i<N;i++)re[i]=w[a+i]*(.5-.5*Math.cos(2*Math.PI*i/N));fft(re,im);for(let k=0;k<N/2;k++)P[k]+=Q[k]=re[k]*re[k]+im[k]*im[k]}
  const df=sr/N,pk=h=>{const k=Math.round(h/df);let m=0;for(let i=k-1;i<=k+1;i++)m=Math.max(m,P[i]);const r=[];for(let i=Math.round((h-22)/df);i<=Math.round((h+22)/df);i++)if(Math.abs(i-k)>3)r.push(P[i]);return 10*Math.log10(m/(med(r)+1e-20))};
- let y=x,found=[];for(const b of[60,50]){const hs=[];for(let m=1;m<=10;m++)if(pk(b*m)>18)hs.push(b*m);if(hs.length>=2){found=[];for(let m=1;m<=10;m++)if(pk(b*m)>7)found.push(b*m);break}}
+ // exact: the peak sits on the mains frequency itself (a sung note almost never does); steady: every quiet moment has it
+ const exact=h=>{let k=Math.round(h/df);for(const q of[k-1,k+1])if(P[q]>P[k])k=q;const l=q=>Math.log(P[q]+1e-20),a=l(k-1),b=l(k),c=l(k+1),o=(a-c)/(2*(a-2*b+c)||1);return b>=a&&b>=c&&Math.abs((k+o)*df-h)<.45+h*.0008};
+ const steady=h=>{const k=Math.round(h/df),v=each.map(Q=>{const r=[];for(let i=k-16;i<=k+16;i++)if(Math.abs(i-k)>3)r.push(Q[i]);return Math.max(Q[k-1],Q[k],Q[k+1])/(med(r)+1e-20)});return v.filter(z=>z>10).length>=v.length*.8};
+ const real=h=>pk(h)>18&&exact(h)&&steady(h);
+ let y=x,found=[];for(const b of[60,50]){const hs=[];for(let m=1;m<=10;m++)if(real(b*m))hs.push(b*m);if(hs.length>=2){for(let m=1;m<=10;m++)if(pk(b*m)>7&&exact(b*m))found.push(b*m);break}}
  for(const h of found){const w=2*Math.PI*h/sr,c=Math.cos(w),al=Math.sin(w)/(2*(h<200?8:h/5)),a0=1+al;
   const run=u=>{const z=new Float32Array(u.length);let p=0,q=0,r=0,s=0;for(let i=0;i<u.length;i++){const v=(u[i]-2*c*p+q+2*c*r-(1-al)*s)/a0;q=p;p=u[i];s=r;r=v;z[i]=v}return z};
   y=run(run(y).reverse()).reverse()}
  return Object.assign(y,{hum:found})}
-function analyse(x0,sr0,pre){const r=analyse1(x0,sr0,0,pre),v=Array.from(r.P).filter(z=>!isNaN(z));return v.length&&med(v)<50&&!r.hum.length&&r.rough<=12?analyse1(x0,sr0,1,pre):r}
-function analyse1(x0,sr0,low,pre){
- const sr=22050,x=dehum(resample(x0,sr0,sr),sr,pre&&pre.length>sr0*.8?resample(pre,sr0,sr):null),hum=x.hum||[];{const pk=Float32Array.from(x,Math.abs).sort(),q=pk[Math.floor(pk.length*.99)]||1,g=Math.min(300,.3/q);for(let i=0;i<x.length;i++)x[i]*=g}
+function analyse(x0,sr0,pre,raw){const r=analyse1(x0,sr0,0,pre,raw),v=Array.from(r.P).filter(z=>!isNaN(z));return v.length&&med(v)<50&&!r.hum.length&&r.rough<=12?analyse1(x0,sr0,1,pre,raw):r}
+function analyse1(x0,sr0,low,pre,raw){
+ const sr=22050,x=raw?Float32Array.from(resample(x0,sr0,sr)):dehum(resample(x0,sr0,sr),sr,pre&&pre.length>sr0*.8?resample(pre,sr0,sr):null),hum=x.hum||[];{const pk=Float32Array.from(x,Math.abs).sort(),q=pk[Math.floor(pk.length*.99)]||1,g=Math.min(300,.3/q);for(let i=0;i<x.length;i++)x[i]*=g}
  const xl=lp(lp(x,sr,1300),sr,1300),h=Math.round(sr*HOP),n=Math.floor((x.length-2200)/h);
  const rough=skips(x0,sr0),bad=rough>12||hum.length>0,CT=bad||low?.7:.45,UV=bad||low?.5:.28;
  // --- pitch: difference function with several candidates per frame, then the smoothest path
@@ -422,9 +426,12 @@ function gapName(a,b){ // the written interval from note a to note b
 function gradeMelody(x,sr,R,o){
   const no=why=>({unreadable:true,why,issues:[],tips:[],review:[]});
   if(x.length/sr<1.5)return no('short');let pk=0;for(const v of x)pk=Math.max(pk,Math.abs(v));if(pk<.004)return no('quiet');
-  const A=Mel.analyse(x,sr,o.pre),N=R.notes,up=o.up||0,ns=N.map(n=>({b:n.b,d:n.d,m:n.m+up}));
-  let c=Mel.check(A,ns,{hint:o.hint,lead:true});
-  if(!o.live&&(!c||c.g.unreadable||c.v>1.5)){const d=Mel.check(A,ns,{lead:true});if(d&&!d.g.unreadable&&(!c||c.g.unreadable||d.v+1<c.v))c=d}
+  const N=R.notes,up=o.up||0,ns=N.map(n=>({b:n.b,d:n.d,m:n.m+up}));
+  const read=A=>{let c=Mel.check(A,ns,{hint:o.hint,lead:true});
+    if(!o.live&&(!c||c.g.unreadable||c.v>1.5)){const d=Mel.check(A,ns,{lead:true});if(d&&!d.g.unreadable&&(!c||c.g.unreadable||d.v+1<c.v))c=d}return c};
+  let A=Mel.analyse(x,sr,o.pre),c=read(A);
+  // Hum filtering must never cost anyone a note: check the untouched recording too, and keep whichever reads better
+  if(A.hum.length){const B=Mel.analyse(x,sr,null,true),d=read(B);if(d&&!d.g.unreadable&&(!c||c.g.unreadable||d.v<=c.v+.1)){A=B;c=d}}
   const review=[];if(A.rough>12)review.push('the recording skips');if(A.hum.length)review.push('there is an electrical hum in the recording');
   if(!c||c.g.unreadable)return{...no('lost'),review};
   const f=c.fit,g=c.g,H=Mel.HOP,cnt=s=>g.notes.filter(q=>s.includes(q.st)).length,heard=f.S.filter((s,j)=>s.w==='gap').length;
@@ -538,7 +545,7 @@ function parseRhythm(text){
 
 /* ===== Page ===== */
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION=3,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN='';
+const VERSION=4,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN='';
 const EXAM=false,TEACH=!!Q.get('teacher');
 const PLACE=(CLASS==='test'||!CLASS?'Test melodies':'Music '+CLASS.toUpperCase())+(EXAMN?`, Exam ${EXAMN}`:WEEK?`, Week ${+WEEK}${EXAM?', Exam':''}`:'');
 const PLAY=false,playing=()=>PLAY;
