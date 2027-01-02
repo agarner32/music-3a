@@ -174,6 +174,22 @@ function beats(r,b,v){
   for(let w=0;w<=Math.ceil(v)+1;w++)for(const[f,t]of[[0,''],[.25,'¼'],[1/3,'⅓'],[.5,'½'],[2/3,'⅔'],[.75,'¾']]){const d=Math.abs(w+f-v)+(f%.25?.03:0);if(w+f>0&&d<best[0])best=[d,w,t]}
   const[,w,t]=best;return!w?({'½':'half a beat','¼':'a quarter of a beat'}[t]||t+' of a beat'):w===1&&!t?'one beat':`${w}${t} beats`;
 }
+/* Steady tempo limits, in percent from the start of the rhythm to the end. Change these two numbers to make it stricter or kinder. */
+const TEMPO_TIP=10; // more than this: a comment, no points off
+const TEMPO_OFF=20; // more than this: points off
+function tempoTrend(v){ // v: [{x: place in the rhythm, e: written beats, s: seconds sung}]
+  const W=v.reduce((a,q)=>a+q.e,0);if(v.length<4||W<5)return null;
+  const y0=v.map(q=>Math.log(q.s/q.e)),mid=y0.slice().sort((a,b)=>a-b)[y0.length>>1],y=y0.map(q=>Math.max(mid-.35,Math.min(mid+.35,q))); // one long breath can't tip the scale
+  const avg=f=>v.reduce((a,q,i)=>a+q.e*f(i),0)/W,mx=avg(i=>v[i].x),my=avg(i=>y[i]),sxx=avg(i=>(v[i].x-mx)**2);if(!sxx)return null;
+  const k=avg(i=>(v[i].x-mx)*(y[i]-my))/sxx,lo=v[0].x-v[0].e/2,hi=v[v.length-1].x+v[v.length-1].e/2,line=x=>my+k*(x-mx);
+  let fit=avg(i=>(y[i]-line(v[i].x))**2),from=line(lo),to=line(hi);
+  // or a sudden change partway through, if that describes it better
+  for(let c=1;c<v.length;c++){const w=v.slice(0,c).reduce((a,q)=>a+q.e,0);if(w<W*.24||w>W*.76)continue;
+    const p=v.reduce((a,q,i)=>i<c?a+q.e*y[i]:a,0)/w,r=v.reduce((a,q,i)=>i<c?a:a+q.e*y[i],0)/(W-w),f=avg(i=>(y[i]-(i<c?p:r))**2);if(f<fit-1e-9){fit=f;from=p;to=r}}
+  from=Math.exp(from);to=Math.exp(to);
+  // a real trend also shows between the two halves; one dragged or rushed measure doesn't count
+  const mid2=(lo+hi)/2,side=p=>{let a=0,w=0;v.forEach((q,i)=>{const l=q.x-q.e/2,r=q.x+q.e/2,e=p?Math.min(r,mid2)-Math.min(l,mid2):Math.max(r,mid2)-Math.max(l,mid2);a+=e*y[i];w+=e});return w?a/w:my},h=side(false)-side(true),slow=to>from;
+  return{from,to,slow,pct:Math.min(100*Math.abs(from/to-1),Math.max(0,250*(slow?h:-h)))}}
 /* rhythm:{notes:[{b,d,tied,name}],measures:[{start,P,comp,num}]}; opt:{beatHint,strict,startAt,wide}. beatHint is seconds per quarter note. */
 // The same comments, worded for someone playing instead of singing
 const forInstrument=t=>t.replace('Start every note with a clear “t.”','Leave a little space between notes.').replace('start every note with a clear “t.”','leave a little space between notes.').replace('you sang into','you played into').replace('You sang','You played').replace('Move closer to the microphone and sing out.','Move closer to the microphone.').replace('your voice','your instrument');
@@ -242,14 +258,10 @@ function grade(segs,rhythm,opt){
       if(alt[0]<mine*.5*k&&mine>.11)add(g3[1].i0,`${where(g3[0].i0)}: the three notes on ${spot(R,b)} sounded like ${alt[1]}. Check how that beat divides.`);
     }});
   // Tempo drift costs steady-tempo points, not rhythm points
-  const nMeas=R.measures.length,mt=[];
-  for(let m=0;m<nMeas;m++){const v=gaps.filter(g=>!g.bad&&!g.skip&&measureAt(R,B[g.i0])===m);mt.push(v.reduce((a,o)=>a+o.e,0)>=1.4?v.reduce((a,o)=>a+o.s,0)/v.reduce((a,o)=>a+o.e,0):null)}
-  const first=mt.findIndex(Boolean);
-  let drift=null;
-  if(first>=0)for(let m=first+1;m<nMeas&&!drift;m++){if(!mt[m])continue;
-    const c=mt[m]/mt[first],later=mt.slice(m).filter(Boolean),av=later.reduce((a,b)=>a+b,0)/later.length/mt[first];
-    if(c>1.11&&av>1.07)drift=['slowed down',R.measures[m].num,av-1];else if(c<.9&&av<.93)drift=['sped up',R.measures[m].num,1-av]}
-  if(drift&&(!res.issues.length||drift[2]>.17)&&res.issues.length<3)res.issues.push({i:-1,cat:'tempo',b:9e9,text:`You ${drift[0]} starting in measure ${drift[1]}. Keep the beat steady to the end.`});
+  const trend=tempoTrend(gaps.filter(g=>!g.bad&&!g.skip).map(g=>({x:(B[g.i0]+B[g.i1])/2,e:g.e,s:g.s}))),drift=trend&&trend.pct>TEMPO_TIP?trend:null;res.trend=trend;
+  const way=drift&&(drift.slow?'slowed down':'sped up'),bp=v=>Math.round(60/v/R.measures[0].P);
+  if(drift&&drift.pct>TEMPO_OFF&&res.issues.length<3)res.issues.push({i:-1,cat:'tempo',b:9e9,text:`You ${way}, from about ${bp(drift.from)} to ${bp(drift.to)} beats per minute. Keep the beat steady to the end.`});
+  else if(drift)res.tips.push(`You ${way} a little as you went, but not enough to lose points. Keep the beat steady to the end.`);
   else if(!drift)gaps.forEach(g=>{if(!g.bad&&!g.skip&&g.e>=1&&g.err>.19&&res.state[g.i1]==='ok'){res.tips.push(`${where(g.i1)}: you were slightly late on ${spot(R,B[g.i1])}.`);if(res.state[g.i1]==='ok')res.state[g.i1]='tip'}});
   res.issues.sort((a,b)=>a.b-b.b);
   res.beat=beat;res.bpm=Math.round(60/beat/R.measures[0].P);res.pass=!res.issues.length;res.len=R.end;res.pairs=P;res.segs=segs;
@@ -334,7 +346,7 @@ function parseRhythm(text){
 
 /* ===== Page ===== */
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION=7,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN=(Q.get('exam')||'').replace(/[^0-9]/g,'');
+const VERSION=8,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN=(Q.get('exam')||'').replace(/[^0-9]/g,'');
 const EXAM=!!EXAMN||Q.get('mode')==='exam',TEACH=!!Q.get('teacher');
 const PLACE=(CLASS==='test'||!CLASS?'Test rhythms':'Music '+CLASS.toUpperCase())+(EXAMN?`, Exam ${EXAMN}`:WEEK?`, Week ${+WEEK}${EXAM?', Exam':''}`:'');
 const PLAY=Q.get('play')==='1',playing=()=>PLAY;

@@ -280,7 +280,9 @@ function tempoTrend(v){ // v: [{x: place in the melody, e: written beats, s: sec
   for(let c=1;c<v.length;c++){const w=v.slice(0,c).reduce((a,q)=>a+q.e,0);if(w<W*.24||w>W*.76)continue;
     const p=v.reduce((a,q,i)=>i<c?a+q.e*y[i]:a,0)/w,r=v.reduce((a,q,i)=>i<c?a:a+q.e*y[i],0)/(W-w),f=avg(i=>(y[i]-(i<c?p:r))**2);if(f<fit-1e-9){fit=f;from=p;to=r}}
   from=Math.exp(from);to=Math.exp(to);
-  return{from,to,slow:to>from,pct:100*Math.abs(from/to-1)}}
+  // a real trend also shows between the two halves; one dragged or rushed measure doesn't count
+  const mid2=(lo+hi)/2,side=p=>{let a=0,w=0;v.forEach((q,i)=>{const l=q.x-q.e/2,r=q.x+q.e/2,e=p?Math.min(r,mid2)-Math.min(l,mid2):Math.max(r,mid2)-Math.max(l,mid2);a+=e*y[i];w+=e});return w?a/w:my},h=side(false)-side(true),slow=to>from;
+  return{from,to,slow,pct:Math.min(100*Math.abs(from/to-1),Math.max(0,250*(slow?h:-h)))}}
 /* ===== Listening engine: finds the sung notes, then compares them with the written rhythm ===== */
 function median(a){const s=[...a].sort((x,y)=>x-y),n=s.length;return n?(n%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2):NaN}
 function pct(a,p){const s=[...a].sort((x,y)=>x-y);return s[Math.min(s.length-1,Math.floor(p*s.length))]}
@@ -536,7 +538,7 @@ function parseRhythm(text){
 
 /* ===== Page ===== */
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION=2,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN='';
+const VERSION=3,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN='';
 const EXAM=false,TEACH=!!Q.get('teacher');
 const PLACE=(CLASS==='test'||!CLASS?'Test melodies':'Music '+CLASS.toUpperCase())+(EXAMN?`, Exam ${EXAMN}`:WEEK?`, Week ${+WEEK}${EXAM?', Exam':''}`:'');
 const PLAY=false,playing=()=>PLAY;
