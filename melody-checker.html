@@ -447,7 +447,8 @@ function gradeMelody(x,sr,R,o){
     for(let k=lo;k<=hi;k++)if(V(k)&&nw(k)){const l=cnt(k-8,k-1,false),r=cnt(k,k+7,true),v=l+r-Math.abs(k-k0)*.005;if(l>=.7&&r>=.7&&v>best){best=v;c=k}}
     if(c<0||Math.abs(c-k0)<3)return k0;
     if(c>k0)return w==='gap'||w==='hi'?k0:c; // after a real consonant, sliding up to the note is fine
-    return k0-c>=5&&cnt(c,k0-1,true)>=.8?c:k0});
+    let heard=0;for(let k=c;k<k0;k++)heard+=V(k); // the voice has to stay on the new note, not just fall off before a consonant
+    return heard>=5&&heard>=(k0-c)*.7&&cnt(c,k0-1,true)>=.8?c:k0});
   const seg=f.pairs.map((p,q)=>({on:at[q]*H+(f.t[p[1]]-f.S[p[1]].i*H),off:f.got[q].end*H})),last=seg.length-1;seg.forEach((z,q)=>{if(q<last)z.off=Math.min(Math.max(z.off,z.on+.03),seg[q+1].on)});
   const r=grade(seg.map((s,q)=>q===last&&g.cut?{...s,off:s.off+9}:s),R,{beatHint:f.beat,al:{pairs:f.pairs.map(([i],q)=>[i,q]),beat:f.beat},startAt:null});
   if(r.unreadable)return{...no('lost'),review,heard};
@@ -556,7 +557,7 @@ function parseRhythm(text){
 
 /* ===== Page ===== */
 const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION=6,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN='';
+const VERSION=7,Q=new URLSearchParams(location.search),CLASS=(Q.get('class')||'').toLowerCase().replace(/[^a-z0-9]/g,''),WEEK=(Q.get('week')||'').replace(/[^0-9]/g,''),EXAMN='';
 const EXAM=false,TEACH=!!Q.get('teacher');
 const PLACE=(CLASS==='test'||!CLASS?'Test melodies':'Music '+CLASS.toUpperCase())+(EXAMN?`, Exam ${EXAMN}`:WEEK?`, Week ${+WEEK}${EXAM?', Exam':''}`:'');
 const PLAY=false,playing=()=>PLAY;
